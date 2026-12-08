@@ -1,0 +1,553 @@
+'use client';
+
+import { useLayoutEffect, useRef } from 'react';
+import {
+  AlertTriangle,
+  Info,
+  Mail,
+  Phone,
+  ShieldCheck,
+  Smartphone,
+  User,
+} from 'lucide-react';
+import { formatNumberWithDots } from '@/lib/formatCurrency';
+import {
+  CUSTOMER_TYPE_LABELS,
+  INSURANCE_RATE_DISPLAY,
+  PRICE_LIMITS,
+} from '@/lib/pricingConfig';
+import {
+  isValidGmail,
+  isValidPhone,
+  normalizePhone,
+} from '@/lib/validations';
+import type { CustomerType } from '@/types/consultation';
+
+export interface ConsultationFormState {
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  productName: string;
+  priceText: string;
+  priceValue: number | null;
+  customerType: CustomerType;
+  hasInsurance: boolean;
+  consentGiven: boolean;
+}
+
+interface ConsultationFormProps {
+  value: ConsultationFormState;
+  onChange: (next: ConsultationFormState) => void;
+  touched: Record<string, boolean>;
+  onBlurField: (field: string) => void;
+  serverFieldErrors?: Record<string, string>;
+}
+
+function formatPriceDigits(digits: string): string {
+  const cleaned = digits.replace(/^0+/, '');
+  if (!cleaned) return '';
+  const num = Number.parseInt(cleaned, 10);
+  if (!Number.isSafeInteger(num)) {
+    // Fallback manual thousand grouping for oversized pasted numbers
+    return cleaned.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+  return formatNumberWithDots(num);
+}
+
+function countDigitsBeforePosition(text: string, position: number): number {
+  let count = 0;
+  for (let i = 0; i < Math.min(position, text.length); i += 1) {
+    const code = text.charCodeAt(i);
+    if (code >= 48 && code <= 57) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function findCaretPositionForDigitCount(
+  formatted: string,
+  targetDigits: number
+): number {
+  if (targetDigits <= 0) return 0;
+  let seen = 0;
+  for (let i = 0; i < formatted.length; i += 1) {
+    const code = formatted.charCodeAt(i);
+    if (code >= 48 && code <= 57) {
+      seen += 1;
+      if (seen === targetDigits) {
+        return i + 1;
+      }
+    }
+  }
+  return formatted.length;
+}
+
+export function ConsultationForm({
+  value,
+  onChange,
+  touched,
+  onBlurField,
+  serverFieldErrors = {},
+}: ConsultationFormProps) {
+  const priceInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingCaretDigitsRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (pendingCaretDigitsRef.current === null || !priceInputRef.current) {
+      return;
+    }
+    const targetDigits = pendingCaretDigitsRef.current;
+    pendingCaretDigitsRef.current = null;
+    const nextPos = findCaretPositionForDigitCount(value.priceText, targetDigits);
+    try {
+      priceInputRef.current.setSelectionRange(nextPos, nextPos);
+    } catch {
+      // Ignore if input is not focused or browser disallows selection range
+    }
+  }, [value.priceText]);
+
+  function updateField<K extends keyof ConsultationFormState>(
+    key: K,
+    fieldVal: ConsultationFormState[K]
+  ) {
+    onChange({
+      ...value,
+      [key]: fieldVal,
+    });
+  }
+
+  function handlePhoneChange(raw: string) {
+    // Allow leading + for +84 while automatically stripping spaces/dots/dashes/other junk
+    const trimmed = raw.trimStart();
+    const hasLeadingPlus = trimmed.startsWith('+');
+    const digitsOnly = trimmed.replace(/\D/g, '');
+    const cleaned = hasLeadingPlus ? `+${digitsOnly}` : digitsOnly;
+    updateField('customerPhone', cleaned.slice(0, 13));
+  }
+
+  function handlePhonePaste(rawPaste: string) {
+    const normalized = normalizePhone(rawPaste);
+    updateField('customerPhone', normalized.slice(0, 13));
+  }
+
+  function handlePriceChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const raw = event.target.value;
+    const selectionStart = event.target.selectionStart ?? raw.length;
+    const digitsBeforeCaret = countDigitsBeforePosition(raw, selectionStart);
+
+    // Strip all non-digits and leading zeros
+    const rawDigits = raw.replace(/\D/g, '');
+    const leadingZerosCount =
+      rawDigits.length - rawDigits.replace(/^0+/, '').length;
+    const cleanedDigits = rawDigits.replace(/^0+/, '').slice(0, 12);
+
+    const adjustedDigitsBeforeCaret = Math.max(
+      0,
+      digitsBeforeCaret - Math.min(digitsBeforeCaret, leadingZerosCount)
+    );
+    pendingCaretDigitsRef.current = Math.min(
+      adjustedDigitsBeforeCaret,
+      cleanedDigits.length
+    );
+
+    const formatted = formatPriceDigits(cleanedDigits);
+    const parsedNum = cleanedDigits ? Number.parseInt(cleanedDigits, 10) : null;
+
+    onChange({
+      ...value,
+      priceText: formatted,
+      priceValue:
+        parsedNum !== null && Number.isSafeInteger(parsedNum) ? parsedNum : null,
+    });
+  }
+
+  function handleCustomerTypeChange(nextType: CustomerType) {
+    if (nextType === value.customerType) return;
+    onChange({
+      ...value,
+      customerType: nextType,
+    });
+  }
+
+  const trimmedName = value.customerName.trim();
+  const nameError =
+    serverFieldErrors.customerName ??
+    (touched.customerName && trimmedName.length < 2
+      ? 'Vui lòng nhập tên khách hàng (tối thiểu 2 ký tự).'
+      : null);
+
+  const phoneTrimmed = value.customerPhone.trim();
+  const showPhoneError = phoneTrimmed.length > 0 || touched.customerPhone;
+  const phoneError =
+    serverFieldErrors.customerPhone ??
+    (showPhoneError && !phoneTrimmed
+      ? 'Vui lòng nhập số điện thoại khách hàng.'
+      : showPhoneError && !isValidPhone(phoneTrimmed)
+        ? 'SĐT chưa đúng định dạng (10 số, đầu 03/05/07/08/09 hoặc +84).'
+        : null);
+
+  const emailTrimmed = value.customerEmail.trim();
+  const showEmailError =
+    value.customerType === 'STUDENT' &&
+    (emailTrimmed.length > 0 || touched.customerEmail);
+  const emailError =
+    value.customerType === 'STUDENT'
+      ? (serverFieldErrors.customerEmail ??
+        (showEmailError && !emailTrimmed
+          ? 'Khách HSSV bắt buộc nhập địa chỉ Gmail.'
+          : showEmailError && !isValidGmail(emailTrimmed)
+            ? 'Chỉ chấp nhận địa chỉ @gmail.com (ví dụ: ten@gmail.com).'
+            : null))
+      : null;
+
+  const trimmedProduct = value.productName.trim();
+  const productError =
+    serverFieldErrors.productName ??
+    (touched.productName && trimmedProduct.length < 2
+      ? 'Vui lòng nhập tên sản phẩm (tối thiểu 2 ký tự).'
+      : null);
+
+  const isPriceOverMax =
+    value.priceValue !== null && value.priceValue > PRICE_LIMITS.MAX;
+  const priceError =
+    serverFieldErrors.price ??
+    (touched.price && (value.priceValue === null || value.priceValue < PRICE_LIMITS.MIN)
+      ? 'Vui lòng nhập giá sản phẩm hợp lệ (lớn hơn 0 đ).'
+      : null);
+
+  return (
+    <section
+      aria-label="Thông tin tư vấn"
+      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+    >
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-slate-900 sm:text-lg">
+          Thông tin tư vấn
+        </h2>
+        <span className="rounded-full bg-kredivo-light px-2.5 py-1 text-xs font-semibold text-kredivo-dark">
+          Tự động tính
+        </span>
+      </div>
+
+      {/* Customer Type Segmented Control */}
+      <div className="mb-5">
+        <span className="mb-2 block text-sm font-medium text-slate-700">
+          Loại khách hàng
+        </span>
+        <div
+          role="radiogroup"
+          aria-label="Loại khách hàng"
+          className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1"
+        >
+          {(['STUDENT', 'REGULAR'] as const).map((type) => {
+            const active = value.customerType === type;
+            return (
+              <button
+                key={type}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => handleCustomerTypeChange(type)}
+                className={`min-h-[44px] rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+                  active
+                    ? 'bg-kredivo text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {CUSTOMER_TYPE_LABELS[type]}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-1.5 text-xs text-slate-500">
+          {value.customerType === 'STUDENT'
+            ? 'HSSV: Miễn phí hệ thống 0 đ cho mọi kỳ hạn (3, 6, 9, 12 tháng).'
+            : 'Khách thường: Miễn phí hệ thống kỳ 3 & 6 tháng; kỳ 9 tháng 22.000 đ/tháng; kỳ 12 tháng 33.000 đ/tháng.'}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {/* Customer Name */}
+        <div>
+          <label
+            htmlFor="customerName"
+            className="mb-1.5 block text-sm font-medium text-slate-700"
+          >
+            Tên khách hàng <span className="text-red-500">*</span>
+          </label>
+          <div className="relative">
+            <User
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              id="customerName"
+              name="customerName"
+              type="text"
+              autoComplete="name"
+              placeholder="Nguyễn Văn A"
+              maxLength={100}
+              value={value.customerName}
+              onChange={(e) => updateField('customerName', e.target.value)}
+              onBlur={() => onBlurField('customerName')}
+              aria-invalid={Boolean(nameError)}
+              className={`min-h-[46px] w-full rounded-xl border bg-white pl-10 pr-3.5 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                nameError
+                  ? 'border-red-400 focus:border-red-500 focus:ring-red-200'
+                  : 'border-slate-300 focus:border-kredivo focus:ring-kredivo/20'
+              }`}
+            />
+          </div>
+          {nameError && (
+            <p className="mt-1 text-xs font-medium text-red-600">{nameError}</p>
+          )}
+        </div>
+
+        {/* Customer Phone */}
+        <div>
+          <label
+            htmlFor="customerPhone"
+            className="mb-1.5 block text-sm font-medium text-slate-700"
+          >
+            Số điện thoại <span className="text-red-500">*</span>
+          </label>
+          <div className="relative">
+            <Phone
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              id="customerPhone"
+              name="customerPhone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="0912345678"
+              value={value.customerPhone}
+              onChange={(e) => handlePhoneChange(e.target.value)}
+              onPaste={(e) => {
+                e.preventDefault();
+                handlePhonePaste(e.clipboardData.getData('text'));
+              }}
+              onBlur={() => onBlurField('customerPhone')}
+              aria-invalid={Boolean(phoneError)}
+              className={`min-h-[46px] w-full rounded-xl border bg-white pl-10 pr-3.5 text-base tabular-nums text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                phoneError
+                  ? 'border-red-400 focus:border-red-500 focus:ring-red-200'
+                  : 'border-slate-300 focus:border-kredivo focus:ring-kredivo/20'
+              }`}
+            />
+          </div>
+          {phoneError && (
+            <p className="mt-1 text-xs font-medium text-red-600">{phoneError}</p>
+          )}
+        </div>
+
+        {/* Gmail (ONLY shown when STUDENT) */}
+        {value.customerType === 'STUDENT' && (
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="customerEmail"
+              className="mb-1.5 block text-sm font-medium text-slate-700"
+            >
+              Gmail HSSV <span className="text-red-500">*</span>
+            </label>
+            <div className="relative">
+              <Mail
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                id="customerEmail"
+                name="customerEmail"
+                type="email"
+                inputMode="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="ten@gmail.com"
+                value={value.customerEmail}
+                onChange={(e) => updateField('customerEmail', e.target.value)}
+                onBlur={() => onBlurField('customerEmail')}
+                aria-invalid={Boolean(emailError)}
+                className={`min-h-[46px] w-full rounded-xl border bg-white pl-10 pr-3.5 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                  emailError
+                    ? 'border-red-400 focus:border-red-500 focus:ring-red-200'
+                    : 'border-slate-300 focus:border-kredivo focus:ring-kredivo/20'
+                }`}
+              />
+            </div>
+            {emailError ? (
+              <p className="mt-1 text-xs font-medium text-red-600">{emailError}</p>
+            ) : (
+              <p className="mt-1 text-xs text-slate-500">
+                Chỉ nhận địa chỉ @gmail.com (dành riêng cho khách HSSV).
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Product Name */}
+        <div>
+          <label
+            htmlFor="productName"
+            className="mb-1.5 block text-sm font-medium text-slate-700"
+          >
+            Tên sản phẩm <span className="text-red-500">*</span>
+          </label>
+          <div className="relative">
+            <Smartphone
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              id="productName"
+              name="productName"
+              type="text"
+              placeholder="iPhone 16 Pro Max 256GB"
+              maxLength={200}
+              value={value.productName}
+              onChange={(e) => updateField('productName', e.target.value)}
+              onBlur={() => onBlurField('productName')}
+              aria-invalid={Boolean(productError)}
+              className={`min-h-[46px] w-full rounded-xl border bg-white pl-10 pr-3.5 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                productError
+                  ? 'border-red-400 focus:border-red-500 focus:ring-red-200'
+                  : 'border-slate-300 focus:border-kredivo focus:ring-kredivo/20'
+              }`}
+            />
+          </div>
+          {productError && (
+            <p className="mt-1 text-xs font-medium text-red-600">{productError}</p>
+          )}
+        </div>
+
+        {/* Product Price */}
+        <div>
+          <label
+            htmlFor="productPrice"
+            className="mb-1.5 block text-sm font-medium text-slate-700"
+          >
+            Giá sản phẩm (VNĐ) <span className="text-red-500">*</span>
+          </label>
+          <div className="relative">
+            <input
+              ref={priceInputRef}
+              id="productPrice"
+              name="productPrice"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Ví dụ: 25.990.000"
+              value={value.priceText}
+              onChange={handlePriceChange}
+              onBlur={() => onBlurField('price')}
+              aria-invalid={Boolean(priceError || isPriceOverMax)}
+              className={`min-h-[46px] w-full rounded-xl border bg-white pl-3.5 pr-12 text-base font-semibold tabular-nums text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                isPriceOverMax
+                  ? 'border-amber-400 focus:border-amber-500 focus:ring-amber-200'
+                  : priceError
+                    ? 'border-red-400 focus:border-red-500 focus:ring-red-200'
+                    : 'border-slate-300 focus:border-kredivo focus:ring-kredivo/20'
+              }`}
+            />
+            <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
+              đ
+            </span>
+          </div>
+
+          {isPriceOverMax && (
+            <div
+              role="alert"
+              className="mt-2 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900"
+            >
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
+                aria-hidden="true"
+              />
+              <span>
+                Giá vượt mức tối đa{' '}
+                <strong>{PRICE_LIMITS.MAX.toLocaleString('vi-VN')} đ</strong>. Bạn
+                có nhập nhầm thêm số 0 không? Vui lòng kiểm tra lại.
+              </span>
+            </div>
+          )}
+
+          {!isPriceOverMax && priceError && (
+            <p className="mt-1 text-xs font-medium text-red-600">{priceError}</p>
+          )}
+        </div>
+      </div>
+
+      {/* Insurance Option */}
+      <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
+        <label className="flex min-h-[44px] cursor-pointer items-start gap-3">
+          <input
+            type="checkbox"
+            checked={value.hasInsurance}
+            onChange={(e) => updateField('hasInsurance', e.target.checked)}
+            className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-300 accent-kredivo"
+          />
+          <div className="flex-1">
+            <span className="block text-sm font-semibold text-slate-900">
+              Kèm bảo hiểm KV {INSURANCE_RATE_DISPLAY}
+            </span>
+            <span className="mt-0.5 flex items-start gap-1.5 text-xs text-slate-600">
+              <Info
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-kredivo-dark"
+                aria-hidden="true"
+              />
+              <span>
+                Phí bảo hiểm là khoản riêng biệt ({INSURANCE_RATE_DISPLAY} tính
+                trên giá sản phẩm, chia đều theo kỳ hạn). Nhân viên cần xác nhận rõ
+                với khách hàng trước khi chọn.
+              </span>
+            </span>
+          </div>
+        </label>
+      </div>
+
+      {/* Personal Data Consent Checkbox */}
+      <div
+        className={`mt-3 rounded-xl border p-3.5 transition-colors ${
+          value.consentGiven
+            ? 'border-kredivo-border bg-kredivo-light/40'
+            : 'border-amber-200 bg-amber-50/60'
+        }`}
+      >
+        <label className="flex min-h-[44px] cursor-pointer items-start gap-3">
+          <input
+            type="checkbox"
+            checked={value.consentGiven}
+            onChange={(e) => updateField('consentGiven', e.target.checked)}
+            className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-300 accent-kredivo"
+          />
+          <div className="flex-1">
+            <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+              <ShieldCheck
+                className="h-4 w-4 shrink-0 text-kredivo-dark"
+                aria-hidden="true"
+              />
+              <span>
+                Khách hàng đồng ý cho lưu thông tin liên hệ (tên, SĐT, Gmail) phục
+                vụ tư vấn
+              </span>
+            </span>
+            {!value.consentGiven && (
+              <p className="mt-1 text-xs text-amber-800">
+                Nút <strong>LƯU CHỐT</strong> đang tạm khóa. Vui lòng hỏi ý kiến
+                và tick xác nhận khi khách đồng ý.
+              </p>
+            )}
+          </div>
+        </label>
+        {serverFieldErrors.consentGiven && (
+          <p className="mt-1.5 text-xs font-medium text-red-600">
+            {serverFieldErrors.consentGiven}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
