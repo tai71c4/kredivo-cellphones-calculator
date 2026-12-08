@@ -6,15 +6,15 @@ import type { InstallmentTerm } from '@/types/consultation';
 describe('calculateInstallment', () => {
   describe('STUDENT (HSSV) - all terms 3, 6, 9, 12', () => {
     const price = 12_000_000;
-    const expectedInsuranceTotal = Math.round(price * INSURANCE_RATE); // 70,800
+    const expectedInsurancePerMonth = Math.round(price * INSURANCE_RATE); // 70,800 / tháng
 
     it.each<[InstallmentTerm, number]>([
-      [3, Math.round(price / 3 + (price * INSURANCE_RATE) / 3)],
-      [6, Math.round(price / 6 + (price * INSURANCE_RATE) / 6)],
-      [9, Math.round(price / 9 + (price * INSURANCE_RATE) / 9)],
-      [12, Math.round(price / 12 + (price * INSURANCE_RATE) / 12)],
+      [3, Math.round(price / 3 + price * INSURANCE_RATE)],
+      [6, Math.round(price / 6 + price * INSURANCE_RATE)],
+      [9, Math.round(price / 9 + price * INSURANCE_RATE)],
+      [12, Math.round(price / 12 + price * INSURANCE_RATE)],
     ])(
-      'computes STUDENT term %i months with insurance and 0đ system fee',
+      'computes STUDENT term %i months with monthly insurance and 0đ system fee',
       (term, expectedMonthly) => {
         const res = calculateInstallment({
           price,
@@ -24,7 +24,8 @@ describe('calculateInstallment', () => {
         });
 
         expect(res.systemFeePerMonth).toBe(0);
-        expect(res.insuranceTotal).toBe(expectedInsuranceTotal);
+        expect(res.insurancePerMonth).toBe(expectedInsurancePerMonth);
+        expect(res.insuranceTotal).toBe(Math.round(price * INSURANCE_RATE * term));
         expect(res.monthlyPayment).toBe(expectedMonthly);
       }
     );
@@ -71,9 +72,11 @@ describe('calculateInstallment', () => {
         });
 
         const exactMonthly =
-          price / term + (price * INSURANCE_RATE) / term + expectedFee;
+          price / term + price * INSURANCE_RATE + expectedFee;
 
         expect(res.systemFeePerMonth).toBe(expectedFee);
+        expect(res.insurancePerMonth).toBe(Math.round(price * INSURANCE_RATE));
+        expect(res.insuranceTotal).toBe(Math.round(price * INSURANCE_RATE * term));
         expect(res.monthlyPayment).toBe(Math.round(exactMonthly));
       }
     );
@@ -103,32 +106,47 @@ describe('calculateInstallment', () => {
 
   describe('rounding accuracy (single round after summing exact components)', () => {
     it('rounds once after summing exact components rather than summing rounded components', () => {
-      // P = 1,000,001, T = 3, hasInsurance = true
-      // P/3 = 333,333.6666... (rounds to 333,334)
-      // I = 5,900.0059 -> I/3 = 1,966.6686... (rounds to 1,967)
-      // Sum of rounded components = 333,334 + 1,967 = 335,301 (WRONG)
-      // Exact sum = 335,300.3353... -> Math.round = 335,300 (CORRECT)
+      // P = 1,000,081, T = 3, hasInsurance = true
+      // P/3 = 333,360.3333... (rounds to 333,360)
+      // I_m = 1,000,081 * 0.0059 = 5,900.4779 (rounds to 5,900)
+      // Sum of rounded components = 333,360 + 5,900 = 339,260 (WRONG)
+      // Exact sum = 339,260.8112... -> Math.round = 339,261 (CORRECT)
       const res = calculateInstallment({
-        price: 1_000_001,
+        price: 1_000_081,
         term: 3,
         customerType: 'STUDENT',
         hasInsurance: true,
       });
 
-      expect(res.principalPerMonth).toBe(333_334);
-      expect(res.insurancePerMonth).toBe(1_967);
-      expect(res.monthlyPayment).toBe(335_300);
+      expect(res.principalPerMonth).toBe(333_360);
+      expect(res.insurancePerMonth).toBe(5_900);
+      expect(res.monthlyPayment).toBe(339_261);
       expect(res.monthlyPayment).not.toBe(
         res.principalPerMonth + res.insurancePerMonth + res.systemFeePerMonth
       );
     });
 
+    it('computes 15,000,000 loan monthly insurance as 15,000,000 * 0.59% = 88,500 đ/tháng', () => {
+      const res = calculateInstallment({
+        price: 15_000_000,
+        term: 12,
+        customerType: 'REGULAR',
+        hasInsurance: true,
+      });
+
+      expect(res.principalPerMonth).toBe(1_250_000);
+      expect(res.insurancePerMonth).toBe(88_500);
+      expect(res.insuranceTotal).toBe(1_062_000);
+      expect(res.systemFeePerMonth).toBe(33_000);
+      expect(res.monthlyPayment).toBe(1_371_500);
+    });
+
     it('handles fractional rounding cleanly on 9-month REGULAR with insurance', () => {
       // P = 25,990,000, T = 9, REGULAR, insurance = true
       // P/9 = 2,887,777.7777...
-      // I = 153,341 -> I/9 = 17,037.8888...
+      // I_m = 25,990,000 * 0.0059 = 153,341
       // F = 22,000
-      // Exact sum = 2,926,815.6666... -> rounds to 2,926,816
+      // Exact sum = 3,063,118.7777... -> rounds to 3,063,119
       const res = calculateInstallment({
         price: 25_990_000,
         term: 9,
@@ -136,7 +154,7 @@ describe('calculateInstallment', () => {
         hasInsurance: true,
       });
 
-      expect(res.monthlyPayment).toBe(2_926_816);
+      expect(res.monthlyPayment).toBe(3_063_119);
     });
   });
 

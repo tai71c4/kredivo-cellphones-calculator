@@ -10,10 +10,10 @@ const config: Config = {
     extend: {
       colors: {
         kredivo: {
-          DEFAULT: '#00AEEF',
-          dark: '#0095CC',
-          light: '#E6F7FD',
-          border: '#B3E6FA',
+          DEFAULT: '#D70018',
+          dark: '#B00014',
+          light: '#FEF2F2',
+          border: '#FECACA',
         },
       },
       fontFamily: {

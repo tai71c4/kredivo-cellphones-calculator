@@ -40,9 +40,10 @@ export function isValidProductPrice(price: unknown): price is number {
 /**
  * Computes installment details for a single term.
  *
- * Formula (PRD Section 4):
- * - I = hasInsurance ? P * INSURANCE_RATE : 0
- * - Monthly Payment = (P / T) + (I / T) + F
+ * Formula:
+ * - Monthly Insurance (I_m) = hasInsurance ? P * INSURANCE_RATE : 0
+ * - Total Insurance (I_total) = I_m * T
+ * - Monthly Payment = (P / T) + I_m + F
  * - monthlyPayment = Math.round(Monthly Payment)  (rounded ONCE after summing exact components)
  *
  * Individual component values returned for display/storage are rounded independently,
@@ -74,8 +75,8 @@ export function calculateInstallment(
   }
 
   const principalPerMonthExact = price / term;
-  const insuranceTotalExact = hasInsurance ? price * INSURANCE_RATE : 0;
-  const insurancePerMonthExact = insuranceTotalExact / term;
+  const insurancePerMonthExact = hasInsurance ? price * INSURANCE_RATE : 0;
+  const insuranceTotalExact = insurancePerMonthExact * term;
   const systemFeePerMonth = SYSTEM_FEE_PER_MONTH[customerType][term];
 
   const monthlyPaymentExact =

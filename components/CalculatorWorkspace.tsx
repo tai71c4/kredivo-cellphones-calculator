@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { LogOut, UserCheck } from 'lucide-react';
 import {
@@ -213,21 +214,33 @@ export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#f6f9fc] pb-12">
+    <div className="min-h-screen bg-[#fbf7f7] pb-12">
       {/* Top Sticky App Bar */}
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
-          <div>
-            <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
-              <span className="text-kredivo">Kredivo</span> × CellphoneS
-            </h1>
-            <p className="text-[11px] font-medium text-slate-500">
-              Tính trả góp &amp; quản lý tư vấn
-            </p>
+      <header className="sticky top-0 z-20 border-b border-kredivo-dark bg-kredivo text-white shadow-sm">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-2.5">
+          <div className="flex items-center gap-3">
+            <div className="h-11 w-11 shrink-0 overflow-hidden rounded-full bg-white p-0.5 shadow-sm ring-2 ring-white/30">
+              <Image
+                src="/logo.jpg"
+                alt="Logo Kredivo × CellphoneS"
+                width={44}
+                height={44}
+                priority
+                className="h-full w-full rounded-full object-cover"
+              />
+            </div>
+            <div>
+              <h1 className="text-base font-extrabold tracking-tight text-white sm:text-lg">
+                Kredivo × CellphoneS
+              </h1>
+              <p className="text-[11px] font-medium text-red-100">
+                Tính trả góp &amp; quản lý tư vấn
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-kredivo-border bg-kredivo-light px-2.5 py-1 text-xs font-semibold text-kredivo-dark">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-2.5 py-1 text-xs font-semibold text-white">
               <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{staffId}</span>
             </span>
@@ -237,7 +250,7 @@ export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
               onClick={handleLogout}
               disabled={loggingOut}
               aria-label="Đăng xuất"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/20 disabled:opacity-60"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Đăng xuất</span>

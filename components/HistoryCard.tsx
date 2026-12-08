@@ -149,7 +149,7 @@ export function HistoryCard({ item }: HistoryCardProps) {
           <span className="inline-flex items-center gap-1">
             <Shield className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             {item.hasInsurance
-              ? `Có bảo hiểm KV ${INSURANCE_RATE_DISPLAY}`
+              ? `Có bảo hiểm KV ${INSURANCE_RATE_DISPLAY}/tháng`
               : 'Không bảo hiểm'}
           </span>
 

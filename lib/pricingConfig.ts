@@ -19,9 +19,8 @@ export const PRICE_LIMITS = {
 } as const;
 
 /**
- * Insurance rate: 0.59% calculated once on the total product price,
- * then divided evenly across the installment term.
- * NOTE: Business confirmation required with Kredivo operations.
+ * Monthly insurance rate: 0.59% per month calculated on the loan amount (product price).
+ * Total insurance over T months = price * INSURANCE_RATE * T.
  */
 export const INSURANCE_RATE = 0.0059;
 export const INSURANCE_RATE_DISPLAY = '0.59%';

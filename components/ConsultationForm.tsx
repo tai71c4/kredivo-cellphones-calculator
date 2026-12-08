@@ -491,7 +491,7 @@ export function ConsultationForm({
           />
           <div className="flex-1">
             <span className="block text-sm font-semibold text-slate-900">
-              Kèm bảo hiểm KV {INSURANCE_RATE_DISPLAY}
+              Kèm bảo hiểm KV {INSURANCE_RATE_DISPLAY}/tháng
             </span>
             <span className="mt-0.5 flex items-start gap-1.5 text-xs text-slate-600">
               <Info
@@ -499,9 +499,8 @@ export function ConsultationForm({
                 aria-hidden="true"
               />
               <span>
-                Phí bảo hiểm là khoản riêng biệt ({INSURANCE_RATE_DISPLAY} tính
-                trên giá sản phẩm, chia đều theo kỳ hạn). Nhân viên cần xác nhận rõ
-                với khách hàng trước khi chọn.
+                Phí bảo hiểm là khoản riêng biệt (số tiền vay × {INSURANCE_RATE_DISPLAY}
+                /tháng). Nhân viên cần xác nhận rõ với khách hàng trước khi chọn.
               </span>
             </span>
           </div>

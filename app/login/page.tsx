@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, Lock, ShieldCheck, User } from 'lucide-react';
 
@@ -57,22 +58,32 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center px-4 py-8">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-b from-red-50/90 via-[#fbf7f7] to-[#fbf7f7] px-4 py-8">
       <div className="w-full max-w-md">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 inline-flex items-center gap-2 rounded-full border border-kredivo-border bg-kredivo-light px-3.5 py-1.5 text-xs font-semibold text-kredivo-dark">
+          <div className="mx-auto mb-3.5 h-24 w-24 overflow-hidden rounded-full bg-white p-1 shadow-md ring-2 ring-kredivo/20">
+            <Image
+              src="/logo.jpg"
+              alt="Logo Kredivo × CellphoneS"
+              width={96}
+              height={96}
+              priority
+              className="h-full w-full rounded-full object-cover"
+            />
+          </div>
+          <div className="mx-auto mb-2.5 inline-flex items-center gap-2 rounded-full border border-kredivo-border bg-kredivo-light px-3.5 py-1.5 text-xs font-semibold text-kredivo-dark">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             <span>Ứng dụng nội bộ nhân viên tư vấn</span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            <span className="text-kredivo">Kredivo</span> × CellphoneS
+            Kredivo × <span className="text-kredivo">CellphoneS</span>
           </h1>
           <p className="mt-1.5 text-sm text-slate-500">
             Đăng nhập để tính trả góp và quản lý lịch sử tư vấn
           </p>
         </div>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="rounded-2xl border border-slate-200 border-t-4 border-t-kredivo bg-white p-6 shadow-sm">
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
               <label
