@@ -70,15 +70,18 @@ describe('Gmail validation (STUDENT only)', () => {
     }
   });
 
-  it('requires email when customerType is STUDENT', () => {
+  it('allows empty or missing email when customerType is STUDENT', () => {
     const res = validateConsultationInput({
       ...BASE_VALID_REGULAR,
       customerType: 'STUDENT',
       customerEmail: '',
     });
 
-    expect(res.valid).toBe(false);
-    expect(res.fieldErrors.customerEmail).toBeTruthy();
+    expect(res.valid).toBe(true);
+    if (res.valid) {
+      expect(res.data.customerEmail).toBeUndefined();
+      expect('customerEmail' in res.data).toBe(false);
+    }
   });
 
   it.each([

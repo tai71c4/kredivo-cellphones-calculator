@@ -69,12 +69,6 @@ const ConsultationSchema = new Schema<ConsultationDocument>(
       type: String,
       trim: true,
       lowercase: true,
-      required: [
-        function (this: ConsultationDocument) {
-          return this.customerType === 'STUDENT';
-        },
-        'Khách HSSV bắt buộc có địa chỉ Gmail.',
-      ],
       set: (value: unknown) => {
         if (typeof value !== 'string') return undefined;
         const normalized = normalizeEmail(value);
@@ -82,8 +76,11 @@ const ConsultationSchema = new Schema<ConsultationDocument>(
       },
       validate: {
         validator: function (this: ConsultationDocument, value: string | undefined) {
+          if (value === undefined || value === null) {
+            return true;
+          }
           if (this.customerType !== 'STUDENT') {
-            return value === undefined || value === null;
+            return false;
           }
           return typeof value === 'string' && GMAIL_REGEX.test(value);
         },

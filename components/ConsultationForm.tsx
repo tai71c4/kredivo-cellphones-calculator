@@ -189,16 +189,13 @@ export function ConsultationForm({
 
   const emailTrimmed = value.customerEmail.trim();
   const showEmailError =
-    value.customerType === 'STUDENT' &&
-    (emailTrimmed.length > 0 || touched.customerEmail);
+    value.customerType === 'STUDENT' && emailTrimmed.length > 0;
   const emailError =
     value.customerType === 'STUDENT'
       ? (serverFieldErrors.customerEmail ??
-        (showEmailError && !emailTrimmed
-          ? 'Khách HSSV bắt buộc nhập địa chỉ Gmail.'
-          : showEmailError && !isValidGmail(emailTrimmed)
-            ? 'Chỉ chấp nhận địa chỉ @gmail.com (ví dụ: ten@gmail.com).'
-            : null))
+        (showEmailError && !isValidGmail(emailTrimmed)
+          ? 'Chỉ chấp nhận địa chỉ @gmail.com (ví dụ: ten@gmail.com).'
+          : null))
       : null;
 
   const trimmedProduct = value.productName.trim();
@@ -351,7 +348,7 @@ export function ConsultationForm({
               htmlFor="customerEmail"
               className="mb-1.5 block text-sm font-medium text-slate-700"
             >
-              Gmail HSSV <span className="text-red-500">*</span>
+              Gmail HSSV <span className="font-normal text-slate-400">(không bắt buộc)</span>
             </label>
             <div className="relative">
               <Mail
@@ -382,7 +379,7 @@ export function ConsultationForm({
               <p className="mt-1 text-xs font-medium text-red-600">{emailError}</p>
             ) : (
               <p className="mt-1 text-xs text-slate-500">
-                Chỉ nhận địa chỉ @gmail.com (dành riêng cho khách HSSV).
+                Có thể bỏ trống. Nếu nhập, chỉ nhận địa chỉ @gmail.com.
               </p>
             )}
           </div>

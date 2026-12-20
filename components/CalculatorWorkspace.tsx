@@ -3,13 +3,14 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { LogOut, UserCheck } from 'lucide-react';
+import { Calculator, CalendarDays, LogOut, UserCheck } from 'lucide-react';
 import {
   ConsultationForm,
   type ConsultationFormState,
 } from '@/components/ConsultationForm';
 import { ConsultationHistory } from '@/components/ConsultationHistory';
 import { InstallmentResults } from '@/components/InstallmentResults';
+import { ShiftScheduleManager } from '@/components/ShiftScheduleManager';
 import { isValidProductPrice } from '@/lib/calculations';
 import { isValidGmail, isValidPhone, normalizePhone } from '@/lib/validations';
 import type { ConsultationDTO, InstallmentTerm } from '@/types/consultation';
@@ -39,6 +40,7 @@ const INITIAL_FORM: ConsultationFormState = {
 
 export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<'calculator' | 'schedule'>('calculator');
 
   const [form, setForm] = useState<ConsultationFormState>(INITIAL_FORM);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -89,8 +91,12 @@ export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
     if (!isValidPhone(form.customerPhone)) {
       missing.push('Số điện thoại hợp lệ');
     }
-    if (form.customerType === 'STUDENT' && !isValidGmail(form.customerEmail)) {
-      missing.push('Gmail HSSV (@gmail.com)');
+    if (
+      form.customerType === 'STUDENT' &&
+      form.customerEmail.trim().length > 0 &&
+      !isValidGmail(form.customerEmail)
+    ) {
+      missing.push('Gmail HSSV hợp lệ (@gmail.com)');
     }
     if (form.productName.trim().length < 2) {
       missing.push('Tên sản phẩm');
@@ -126,8 +132,8 @@ export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
         clientRequestId,
       };
 
-      // Strictly only send Gmail when customerType === 'STUDENT'
-      if (form.customerType === 'STUDENT') {
+      // Strictly only send Gmail when customerType === 'STUDENT' and provided
+      if (form.customerType === 'STUDENT' && form.customerEmail.trim().length > 0) {
         payload.customerEmail = form.customerEmail.trim().toLowerCase();
       }
 
@@ -260,33 +266,71 @@ export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-3xl space-y-6 px-4 pt-5">
-        <ConsultationForm
-          value={form}
-          onChange={handleFormChange}
-          touched={touched}
-          onBlurField={handleBlurField}
-          serverFieldErrors={serverFieldErrors}
-        />
+      <main className="mx-auto max-w-3xl space-y-5 px-4 pt-4">
+        {/* Top Feature Tabs */}
+        <nav
+          aria-label="Chức năng chính"
+          className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTab('calculator')}
+            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-colors ${
+              activeTab === 'calculator'
+                ? 'bg-kredivo text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <Calculator className="h-4 w-4" aria-hidden="true" />
+            <span>Tính trả góp</span>
+          </button>
 
-        <InstallmentResults
-          price={form.priceValue}
-          customerType={form.customerType}
-          hasInsurance={form.hasInsurance}
-          missingFields={missingFields}
-          savingTerm={savingTerm}
-          saveSuccess={saveSuccess}
-          saveError={saveError}
-          onSaveTerm={handleSaveTerm}
-          onRetrySave={handleRetrySave}
-        />
+          <button
+            type="button"
+            onClick={() => setActiveTab('schedule')}
+            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-colors ${
+              activeTab === 'schedule'
+                ? 'bg-kredivo text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <CalendarDays className="h-4 w-4" aria-hidden="true" />
+            <span>Đăng ký lịch làm</span>
+          </button>
+        </nav>
 
-        <hr className="border-slate-200" />
+        {activeTab === 'calculator' ? (
+          <>
+            <ConsultationForm
+              value={form}
+              onChange={handleFormChange}
+              touched={touched}
+              onBlurField={handleBlurField}
+              serverFieldErrors={serverFieldErrors}
+            />
 
-        <ConsultationHistory
-          refreshSignal={historyRefreshSignal}
-          onUnauthorized={handleUnauthorized}
-        />
+            <InstallmentResults
+              price={form.priceValue}
+              customerType={form.customerType}
+              hasInsurance={form.hasInsurance}
+              missingFields={missingFields}
+              savingTerm={savingTerm}
+              saveSuccess={saveSuccess}
+              saveError={saveError}
+              onSaveTerm={handleSaveTerm}
+              onRetrySave={handleRetrySave}
+            />
+
+            <hr className="border-slate-200" />
+
+            <ConsultationHistory
+              refreshSignal={historyRefreshSignal}
+              onUnauthorized={handleUnauthorized}
+            />
+          </>
+        ) : (
+          <ShiftScheduleManager onUnauthorized={handleUnauthorized} />
+        )}
       </main>
     </div>
   );

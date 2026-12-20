@@ -103,19 +103,19 @@ export function validateConsultationInput(
     fieldErrors.customerType = 'Loại khách hàng không hợp lệ (STUDENT hoặc REGULAR).';
   }
 
-  // customerEmail (ONLY required and stored when customerType === 'STUDENT')
+  // customerEmail (optional for STUDENT; ignored for REGULAR)
   let customerEmail: string | undefined;
   if (customerTypeValid && input.customerType === 'STUDENT') {
     const rawEmail =
       typeof input.customerEmail === 'string' ? input.customerEmail : '';
     const normalizedEmail = normalizeEmail(rawEmail);
-    if (!normalizedEmail) {
-      fieldErrors.customerEmail = 'Khách HSSV bắt buộc nhập địa chỉ Gmail.';
-    } else if (!GMAIL_REGEX.test(normalizedEmail)) {
-      fieldErrors.customerEmail =
-        'Email HSSV chỉ chấp nhận địa chỉ @gmail.com hợp lệ (ví dụ: ten@gmail.com).';
-    } else {
-      customerEmail = normalizedEmail;
+    if (normalizedEmail) {
+      if (!GMAIL_REGEX.test(normalizedEmail)) {
+        fieldErrors.customerEmail =
+          'Email HSSV chỉ chấp nhận địa chỉ @gmail.com hợp lệ (ví dụ: ten@gmail.com).';
+      } else {
+        customerEmail = normalizedEmail;
+      }
     }
   } else {
     // REGULAR: explicitly ignore any client-supplied email
