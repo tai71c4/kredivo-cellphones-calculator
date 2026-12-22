@@ -93,10 +93,8 @@ export async function GET(request: Request) {
     }
 
     if (statusFilter) {
-      if (statusFilter === 'PENDING') {
-        andConditions.push({
-          $or: [{ status: 'PENDING' }, { status: { $exists: false } }],
-        });
+      if (statusFilter === 'APPROVED') {
+        andConditions.push({ status: { $ne: 'REJECTED' } });
       } else {
         andConditions.push({ status: statusFilter });
       }
@@ -210,6 +208,9 @@ export async function POST(request: Request) {
       hasInsurance: validated.hasInsurance,
       selectedTerm: validated.selectedTerm,
       status: validated.status,
+      ...(validated.status === 'APPROVED' && validated.approvedLimit !== undefined
+        ? { approvedLimit: validated.approvedLimit }
+        : {}),
       monthlyPayment: calculated.monthlyPayment,
       principalPerMonth: calculated.principalPerMonth,
       insuranceTotal: calculated.insuranceTotal,

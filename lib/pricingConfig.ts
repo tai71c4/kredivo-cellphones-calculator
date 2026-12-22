@@ -18,7 +18,6 @@ export const CUSTOMER_TYPE_LABELS: Readonly<Record<CustomerType, string>> = {
 };
 
 export const CONSULTATION_STATUSES: readonly ConsultationStatus[] = [
-  'PENDING',
   'APPROVED',
   'REJECTED',
 ] as const;
@@ -26,10 +25,14 @@ export const CONSULTATION_STATUSES: readonly ConsultationStatus[] = [
 export const CONSULTATION_STATUS_LABELS: Readonly<
   Record<ConsultationStatus, string>
 > = {
-  PENDING: 'Chờ duyệt',
   APPROVED: 'Đã duyệt',
   REJECTED: 'Từ chối',
 };
+
+export const APPROVED_LIMIT_BOUNDS = {
+  MIN: 1,
+  MAX: 500_000_000,
+} as const;
 
 export const BIRTH_YEAR_LIMITS = {
   MIN: 1900,

@@ -13,7 +13,8 @@ interface MockDoc {
   customerType: 'STUDENT' | 'REGULAR';
   hasInsurance: boolean;
   selectedTerm: 3 | 6 | 9 | 12;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: 'APPROVED' | 'REJECTED';
+  approvedLimit?: number;
   monthlyPayment: number;
   principalPerMonth: number;
   insuranceTotal: number;
@@ -58,7 +59,10 @@ function matchesFilter(doc: MockDoc, filter: Record<string, unknown>): boolean {
     }
 
     const docVal = doc[key as keyof MockDoc];
-    if (value && typeof value === 'object' && '$exists' in value) {
+    if (value && typeof value === 'object' && '$ne' in value) {
+      const neSpec = (value as { $ne: unknown }).$ne;
+      if (docVal === neSpec) return false;
+    } else if (value && typeof value === 'object' && '$exists' in value) {
       const existsSpec = (value as { $exists: boolean }).$exists;
       const actuallyExists = docVal !== undefined;
       if (actuallyExists !== existsSpec) return false;
@@ -118,12 +122,20 @@ vi.mock('@/models/Consultation', async () => {
     })),
 
     findByIdAndUpdate: vi.fn(
-      (id: string, update: { $set?: Partial<MockDoc> }) => ({
+      (
+        id: string,
+        update: { $set?: Partial<MockDoc>; $unset?: Record<string, unknown> }
+      ) => ({
         lean: async () => {
           const found = mockStore.find((item) => item._id === id);
           if (!found) return null;
           if (update.$set) {
             Object.assign(found, update.$set);
+          }
+          if (update.$unset) {
+            for (const key of Object.keys(update.$unset)) {
+              delete found[key as keyof MockDoc];
+            }
           }
           return found;
         },
@@ -476,7 +488,7 @@ describe('API Routes: Auth & Consultations', () => {
       expect(revealBody.customerPhone).toBe('0938112233');
     });
 
-    it('updates consultation status via PATCH and filters history by status', async () => {
+    it('updates consultation status + approvedLimit via PATCH and filters history by status', async () => {
       const createRes = await consultationsPOST(
         new Request('http://localhost/api/consultations', {
           method: 'POST',
@@ -493,6 +505,7 @@ describe('API Routes: Auth & Consultations', () => {
             customerType: 'REGULAR',
             hasInsurance: true,
             selectedTerm: 12,
+            status: 'REJECTED',
             consentGiven: true,
             clientRequestId: 'req-status-test-0001',
           }),
@@ -500,12 +513,13 @@ describe('API Routes: Auth & Consultations', () => {
       );
       expect(createRes.status).toBe(201);
       const created = (await createRes.json()) as {
-        item: { id: string; status: string; birthYear?: number };
+        item: { id: string; status: string; birthYear?: number; approvedLimit?: number };
       };
-      expect(created.item.status).toBe('PENDING');
+      expect(created.item.status).toBe('REJECTED');
       expect(created.item.birthYear).toBe(2002);
+      expect(created.item.approvedLimit).toBeUndefined();
 
-      // Update to APPROVED
+      // Update to APPROVED with approvedLimit = 20,000,000
       const patchRes = await consultationPATCH(
         new Request(`http://localhost/api/consultations/${created.item.id}`, {
           method: 'PATCH',
@@ -513,13 +527,16 @@ describe('API Routes: Auth & Consultations', () => {
             'Content-Type': 'application/json',
             cookie: staffCookie,
           },
-          body: JSON.stringify({ status: 'APPROVED' }),
+          body: JSON.stringify({ status: 'APPROVED', approvedLimit: 20_000_000 }),
         }),
         { params: Promise.resolve({ id: created.item.id }) }
       );
       expect(patchRes.status).toBe(200);
-      const patched = (await patchRes.json()) as { item: { status: string } };
+      const patched = (await patchRes.json()) as {
+        item: { status: string; approvedLimit?: number };
+      };
       expect(patched.item.status).toBe('APPROVED');
+      expect(patched.item.approvedLimit).toBe(20_000_000);
 
       // Filter by APPROVED returns 1, filter by REJECTED returns 0
       const approvedList = await consultationsGET(
@@ -537,6 +554,25 @@ describe('API Routes: Auth & Consultations', () => {
       );
       const rejectedBody = (await rejectedList.json()) as { total: number };
       expect(rejectedBody.total).toBe(0);
+
+      // Switching back to REJECTED clears approvedLimit
+      const rejectAgain = await consultationPATCH(
+        new Request(`http://localhost/api/consultations/${created.item.id}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            cookie: staffCookie,
+          },
+          body: JSON.stringify({ status: 'REJECTED' }),
+        }),
+        { params: Promise.resolve({ id: created.item.id }) }
+      );
+      expect(rejectAgain.status).toBe(200);
+      const rejectBody = (await rejectAgain.json()) as {
+        item: { status: string; approvedLimit?: number };
+      };
+      expect(rejectBody.item.status).toBe('REJECTED');
+      expect(rejectBody.item.approvedLimit).toBeUndefined();
     });
   });
 });

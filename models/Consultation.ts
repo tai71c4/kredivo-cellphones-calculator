@@ -1,6 +1,7 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
 import { maskPhoneNumber } from '@/lib/formatCurrency';
 import {
+  APPROVED_LIMIT_BOUNDS,
   BIRTH_YEAR_LIMITS,
   CONSULTATION_STATUSES,
   CUSTOMER_TYPES,
@@ -15,6 +16,7 @@ import {
   PHONE_REGEX,
   PRODUCT_MAX_LENGTH,
   PRODUCT_MIN_LENGTH,
+  isValidApprovedLimit,
   isValidBirthYear,
   normalizeEmail,
   normalizePhone,
@@ -37,6 +39,7 @@ export interface IConsultation {
   hasInsurance: boolean;
   selectedTerm: InstallmentTerm;
   status: ConsultationStatus;
+  approvedLimit?: number;
   monthlyPayment: number;
   principalPerMonth: number;
   insuranceTotal: number;
@@ -138,8 +141,21 @@ const ConsultationSchema = new Schema<ConsultationDocument>(
     status: {
       type: String,
       enum: CONSULTATION_STATUSES,
-      default: 'PENDING',
+      default: 'APPROVED',
       required: true,
+    },
+    approvedLimit: {
+      type: Number,
+      min: [APPROVED_LIMIT_BOUNDS.MIN, 'Hạn mức duyệt phải lớn hơn 0.'],
+      max: [
+        APPROVED_LIMIT_BOUNDS.MAX,
+        `Hạn mức duyệt tối đa ${APPROVED_LIMIT_BOUNDS.MAX} VNĐ.`,
+      ],
+      validate: {
+        validator: (value: number | undefined | null) =>
+          value === undefined || value === null || isValidApprovedLimit(value),
+        message: 'Hạn mức duyệt không hợp lệ.',
+      },
     },
     monthlyPayment: {
       type: Number,
@@ -199,10 +215,13 @@ const ConsultationSchema = new Schema<ConsultationDocument>(
   }
 );
 
-// Enforce that REGULAR customers never store an email address in MongoDB
+// Enforce that REGULAR customers never store an email address and REJECTED never stores approvedLimit
 ConsultationSchema.pre('validate', function (next) {
   if (this.customerType !== 'STUDENT') {
     this.customerEmail = undefined;
+  }
+  if (this.status !== 'APPROVED') {
+    this.approvedLimit = undefined;
   }
   next();
 });
@@ -234,7 +253,8 @@ export interface ConsultationRecordLike {
   customerType: CustomerType;
   hasInsurance: boolean;
   selectedTerm: InstallmentTerm;
-  status?: ConsultationStatus;
+  status?: ConsultationStatus | string;
+  approvedLimit?: number | null;
   monthlyPayment: number;
   principalPerMonth: number;
   insuranceTotal: number;
@@ -260,6 +280,9 @@ export function toConsultationDTO(doc: ConsultationRecordLike): ConsultationDTO 
       ? doc.createdAt.toISOString()
       : new Date(doc.createdAt).toISOString();
 
+  const normalizedStatus: ConsultationStatus =
+    doc.status === 'REJECTED' ? 'REJECTED' : 'APPROVED';
+
   return {
     id: String(doc._id),
     customerName: doc.customerName,
@@ -273,7 +296,10 @@ export function toConsultationDTO(doc: ConsultationRecordLike): ConsultationDTO 
     customerType: doc.customerType,
     hasInsurance: doc.hasInsurance,
     selectedTerm: doc.selectedTerm,
-    status: doc.status ?? 'PENDING',
+    status: normalizedStatus,
+    ...(normalizedStatus === 'APPROVED' && typeof doc.approvedLimit === 'number'
+      ? { approvedLimit: doc.approvedLimit }
+      : {}),
     monthlyPayment: doc.monthlyPayment,
     principalPerMonth: doc.principalPerMonth,
     insuranceTotal: doc.insuranceTotal,

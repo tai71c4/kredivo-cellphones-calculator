@@ -2,10 +2,10 @@
 
 import { useState } from 'react';
 import {
+  Banknote,
   Cake,
   Calendar,
   CheckCircle2,
-  Clock,
   Eye,
   EyeOff,
   Loader2,
@@ -15,14 +15,21 @@ import {
   Smartphone,
   XCircle,
 } from 'lucide-react';
-import { formatDateTimeVN, formatVND } from '@/lib/formatCurrency';
 import {
-  CONSULTATION_STATUSES,
+  formatDateTimeVN,
+  formatNumberWithDots,
+  formatVND,
+} from '@/lib/formatCurrency';
+import {
+  APPROVED_LIMIT_BOUNDS,
   CONSULTATION_STATUS_LABELS,
   CUSTOMER_TYPE_LABELS,
   INSURANCE_RATE_DISPLAY,
 } from '@/lib/pricingConfig';
-import { calculateAgeFromBirthYear } from '@/lib/validations';
+import {
+  calculateAgeFromBirthYear,
+  isValidApprovedLimit,
+} from '@/lib/validations';
 import type { ConsultationDTO, ConsultationStatus } from '@/types/consultation';
 
 interface HistoryCardProps {
@@ -32,7 +39,6 @@ interface HistoryCardProps {
 }
 
 const STATUS_BADGE_CLASS: Record<ConsultationStatus, string> = {
-  PENDING: 'border border-amber-200 bg-amber-50 text-amber-800',
   APPROVED: 'border border-emerald-200 bg-emerald-50 text-emerald-700',
   REJECTED: 'border border-red-200 bg-red-50 text-red-700',
 };
@@ -48,17 +54,62 @@ export function HistoryCard({
   const [updatingStatus, setUpdatingStatus] = useState<ConsultationStatus | null>(
     null
   );
+  const [editingApproveLimit, setEditingApproveLimit] = useState(false);
+  const [limitText, setLimitText] = useState('');
+  const [limitValue, setLimitValue] = useState<number | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
 
-  async function handleStatusChange(nextStatus: ConsultationStatus) {
-    if (updatingStatus !== null || nextStatus === item.status) return;
+  function openApproveLimitEditor() {
+    setStatusError(null);
+    if (typeof item.approvedLimit === 'number') {
+      setLimitText(formatNumberWithDots(item.approvedLimit));
+      setLimitValue(item.approvedLimit);
+    } else {
+      setLimitText('');
+      setLimitValue(null);
+    }
+    setEditingApproveLimit(true);
+  }
+
+  function handleLimitInputChange(raw: string) {
+    const cleaned = raw.replace(/\D/g, '').replace(/^0+/, '').slice(0, 12);
+    const num = cleaned ? Number.parseInt(cleaned, 10) : null;
+    setLimitText(
+      num !== null && Number.isSafeInteger(num) ? formatNumberWithDots(num) : ''
+    );
+    setLimitValue(num !== null && Number.isSafeInteger(num) ? num : null);
+    setStatusError(null);
+  }
+
+  async function submitStatusUpdate(
+    nextStatus: ConsultationStatus,
+    approvedLimit?: number | null
+  ) {
+    if (updatingStatus !== null) return;
+    if (
+      nextStatus === 'APPROVED' &&
+      approvedLimit !== undefined &&
+      approvedLimit !== null &&
+      !isValidApprovedLimit(approvedLimit)
+    ) {
+      setStatusError(
+        `Hạn mức duyệt tối đa ${APPROVED_LIMIT_BOUNDS.MAX.toLocaleString('vi-VN')} đ.`
+      );
+      return;
+    }
+
     setUpdatingStatus(nextStatus);
     setStatusError(null);
     try {
       const response = await fetch(`/api/consultations/${item.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: nextStatus }),
+        body: JSON.stringify({
+          status: nextStatus,
+          ...(nextStatus === 'APPROVED'
+            ? { approvedLimit: approvedLimit ?? null }
+            : {}),
+        }),
       });
 
       if (response.status === 401) {
@@ -74,6 +125,7 @@ export function HistoryCard({
         setStatusError(data.error ?? 'Không thể cập nhật trạng thái.');
         return;
       }
+      setEditingApproveLimit(false);
       onStatusUpdated?.(data.item);
     } catch {
       setStatusError('Lỗi mạng khi cập nhật trạng thái.');
@@ -135,14 +187,19 @@ export function HistoryCard({
             >
               {item.status === 'APPROVED' ? (
                 <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-              ) : item.status === 'REJECTED' ? (
-                <XCircle className="h-3 w-3" aria-hidden="true" />
               ) : (
-                <Clock className="h-3 w-3" aria-hidden="true" />
+                <XCircle className="h-3 w-3" aria-hidden="true" />
               )}
               <span>{CONSULTATION_STATUS_LABELS[item.status]}</span>
             </span>
           </div>
+
+          {item.status === 'APPROVED' && typeof item.approvedLimit === 'number' && (
+            <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 tabular-nums">
+              <Banknote className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+              <span>Hạn mức duyệt: {formatVND(item.approvedLimit)}</span>
+            </p>
+          )}
 
           {typeof item.birthYear === 'number' && (
             <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-slate-600 tabular-nums">
@@ -241,48 +298,117 @@ export function HistoryCard({
           </span>
         </div>
 
-        {/* Quick 1-tap Approval Status Update */}
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
-          <span className="text-[11px] font-semibold text-slate-500">
-            Cập nhật trạng thái:
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CONSULTATION_STATUSES.map((statusOption) => {
-              const active = item.status === statusOption;
-              const isUpdatingThis = updatingStatus === statusOption;
-              const activeBtnClass =
-                statusOption === 'APPROVED'
-                  ? 'border-emerald-600 bg-emerald-600 text-white'
-                  : statusOption === 'REJECTED'
-                    ? 'border-kredivo bg-kredivo text-white'
-                    : 'border-amber-500 bg-amber-500 text-white';
+        {/* Quick Approval Status Update */}
+        <div className="mt-2.5 border-t border-slate-100 pt-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-500">
+              Trạng thái hồ sơ:
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={updatingStatus !== null}
+                onClick={openApproveLimitEditor}
+                className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors disabled:opacity-60 ${
+                  item.status === 'APPROVED'
+                    ? 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700'
+                }`}
+              >
+                {updatingStatus === 'APPROVED' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {item.status === 'APPROVED'
+                    ? typeof item.approvedLimit === 'number'
+                      ? 'Đã duyệt · Sửa HM'
+                      : 'Đã duyệt · Nhập HM'
+                    : 'Đã duyệt'}
+                </span>
+              </button>
 
-              return (
-                <button
-                  key={statusOption}
-                  type="button"
-                  disabled={updatingStatus !== null}
-                  onClick={() => void handleStatusChange(statusOption)}
-                  className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors disabled:opacity-60 ${
-                    active
-                      ? activeBtnClass
-                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  {isUpdatingThis ? (
-                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                  ) : statusOption === 'APPROVED' ? (
-                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                  ) : statusOption === 'REJECTED' ? (
-                    <XCircle className="h-3 w-3" aria-hidden="true" />
-                  ) : (
-                    <Clock className="h-3 w-3" aria-hidden="true" />
-                  )}
-                  <span>{CONSULTATION_STATUS_LABELS[statusOption]}</span>
-                </button>
-              );
-            })}
+              <button
+                type="button"
+                disabled={updatingStatus !== null || item.status === 'REJECTED'}
+                onClick={() => {
+                  setEditingApproveLimit(false);
+                  void submitStatusUpdate('REJECTED');
+                }}
+                className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors disabled:opacity-60 ${
+                  item.status === 'REJECTED'
+                    ? 'border-kredivo bg-kredivo text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-red-50 hover:text-kredivo'
+                }`}
+              >
+                {updatingStatus === 'REJECTED' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>Từ chối</span>
+              </button>
+            </div>
           </div>
+
+          {editingApproveLimit && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitStatusUpdate('APPROVED', limitValue);
+              }}
+              className="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3"
+            >
+              <label
+                htmlFor={`approve-limit-${item.id}`}
+                className="mb-1.5 block text-xs font-bold text-emerald-900"
+              >
+                Nhập hạn mức được duyệt (VNĐ):
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="relative flex-1">
+                  <input
+                    id={`approve-limit-${item.id}`}
+                    type="text"
+                    inputMode="numeric"
+                    autoFocus
+                    placeholder="Ví dụ: 15.000.000"
+                    value={limitText}
+                    onChange={(e) => handleLimitInputChange(e.target.value)}
+                    disabled={updatingStatus !== null}
+                    className="min-h-[40px] w-full rounded-lg border border-emerald-300 bg-white pl-3 pr-9 text-sm font-semibold tabular-nums text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
+                    đ
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="submit"
+                    disabled={updatingStatus !== null}
+                    className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 sm:flex-none"
+                  >
+                    {updatingStatus === 'APPROVED' && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    )}
+                    <span>Lưu đã duyệt</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={updatingStatus !== null}
+                    onClick={() => {
+                      setEditingApproveLimit(false);
+                      setStatusError(null);
+                    }}
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    Hủy
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
         </div>
         {statusError && (
           <p className="mt-1 text-xs font-medium text-red-600">{statusError}</p>

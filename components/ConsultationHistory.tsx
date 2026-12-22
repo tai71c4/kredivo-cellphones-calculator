@@ -213,9 +213,7 @@ export function ConsultationHistory({
             const activeStyle =
               st === 'APPROVED'
                 ? 'border-emerald-600 bg-emerald-600 text-white'
-                : st === 'REJECTED'
-                  ? 'border-kredivo bg-kredivo text-white'
-                  : 'border-amber-500 bg-amber-500 text-white';
+                : 'border-kredivo bg-kredivo text-white';
             return (
               <button
                 key={st}

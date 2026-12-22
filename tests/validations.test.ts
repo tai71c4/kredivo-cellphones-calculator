@@ -147,38 +147,62 @@ describe('birthYear, age calculation, and consultation status', () => {
     expect(isValidBirthYear(2002.5, 2026)).toBe(false);
   });
 
-  it('defaults status to PENDING and accepts optional birthYear + APPROVED/REJECTED', () => {
+  it('defaults status to APPROVED and accepts optional birthYear + approvedLimit', () => {
     const defaultRes = validateConsultationInput(BASE_VALID_REGULAR);
     expect(defaultRes.valid).toBe(true);
     if (defaultRes.valid) {
-      expect(defaultRes.data.status).toBe('PENDING');
+      expect(defaultRes.data.status).toBe('APPROVED');
       expect(defaultRes.data.birthYear).toBeUndefined();
+      expect(defaultRes.data.approvedLimit).toBeUndefined();
     }
 
-    const withBirthAndStatus = validateConsultationInput({
+    const withBirthAndLimit = validateConsultationInput({
       ...BASE_VALID_REGULAR,
       birthYear: 2001,
       status: 'APPROVED',
+      approvedLimit: 15_000_000,
     });
-    expect(withBirthAndStatus.valid).toBe(true);
-    if (withBirthAndStatus.valid) {
-      expect(withBirthAndStatus.data.birthYear).toBe(2001);
-      expect(withBirthAndStatus.data.status).toBe('APPROVED');
+    expect(withBirthAndLimit.valid).toBe(true);
+    if (withBirthAndLimit.valid) {
+      expect(withBirthAndLimit.data.birthYear).toBe(2001);
+      expect(withBirthAndLimit.data.status).toBe('APPROVED');
+      expect(withBirthAndLimit.data.approvedLimit).toBe(15_000_000);
+    }
+
+    // REJECTED drops any approvedLimit
+    const rejectedRes = validateConsultationInput({
+      ...BASE_VALID_REGULAR,
+      status: 'REJECTED',
+      approvedLimit: 15_000_000,
+    });
+    expect(rejectedRes.valid).toBe(true);
+    if (rejectedRes.valid) {
+      expect(rejectedRes.data.status).toBe('REJECTED');
+      expect(rejectedRes.data.approvedLimit).toBeUndefined();
     }
   });
 
-  it('rejects invalid birthYear and invalid status', () => {
+  it('rejects PENDING/invalid status, invalid birthYear, and invalid approvedLimit', () => {
     expect(isValidConsultationStatus('APPROVED')).toBe(true);
     expect(isValidConsultationStatus('REJECTED')).toBe(true);
+    expect(isValidConsultationStatus('PENDING')).toBe(false);
     expect(isValidConsultationStatus('UNKNOWN')).toBe(false);
 
     const badRes = validateConsultationInput({
       ...BASE_VALID_REGULAR,
       birthYear: 1850,
-      status: 'INVALID',
+      status: 'PENDING',
     });
     expect(badRes.valid).toBe(false);
     expect(badRes.fieldErrors.birthYear).toBeTruthy();
     expect(badRes.fieldErrors.status).toBeTruthy();
+
+    const badLimit = validateConsultationInput({
+      ...BASE_VALID_REGULAR,
+      status: 'APPROVED',
+      approvedLimit: -100,
+    });
+    expect(badLimit.valid).toBe(false);
+    expect(badLimit.fieldErrors.approvedLimit).toBeTruthy();
   });
 });

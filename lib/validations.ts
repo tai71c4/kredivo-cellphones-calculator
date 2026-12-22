@@ -4,6 +4,7 @@ import {
   isValidProductPrice,
 } from '@/lib/calculations';
 import {
+  APPROVED_LIMIT_BOUNDS,
   BIRTH_YEAR_LIMITS,
   CONSULTATION_STATUSES,
   PRICE_LIMITS,
@@ -79,6 +80,16 @@ export function calculateAgeFromBirthYear(
   referenceYear = new Date().getFullYear()
 ): number {
   return Math.max(0, referenceYear - birthYear);
+}
+
+export function isValidApprovedLimit(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    Number.isInteger(value) &&
+    value >= APPROVED_LIMIT_BOUNDS.MIN &&
+    value <= APPROVED_LIMIT_BOUNDS.MAX
+  );
 }
 
 /**
@@ -174,14 +185,29 @@ export function validateConsultationInput(
     }
   }
 
-  // status (optional on create, defaults to PENDING)
-  let status: ConsultationStatus = 'PENDING';
+  // status (optional on create, defaults to APPROVED)
+  let status: ConsultationStatus = 'APPROVED';
   if (input.status !== undefined && input.status !== null && input.status !== '') {
     if (!isValidConsultationStatus(input.status)) {
       fieldErrors.status =
-        'Trạng thái duyệt không hợp lệ (PENDING, APPROVED hoặc REJECTED).';
+        'Trạng thái duyệt không hợp lệ (chỉ nhận APPROVED hoặc REJECTED).';
     } else {
       status = input.status;
+    }
+  }
+
+  // approvedLimit (optional; only stored when status === 'APPROVED')
+  let approvedLimit: number | undefined;
+  if (
+    status === 'APPROVED' &&
+    input.approvedLimit !== undefined &&
+    input.approvedLimit !== null &&
+    input.approvedLimit !== ''
+  ) {
+    if (!isValidApprovedLimit(input.approvedLimit)) {
+      fieldErrors.approvedLimit = `Hạn mức duyệt phải là số nguyên từ 1 đến ${APPROVED_LIMIT_BOUNDS.MAX.toLocaleString('vi-VN')} đ.`;
+    } else {
+      approvedLimit = input.approvedLimit;
     }
   }
 
@@ -260,6 +286,7 @@ export function validateConsultationInput(
       hasInsurance: input.hasInsurance,
       selectedTerm: input.selectedTerm,
       status,
+      ...(approvedLimit !== undefined ? { approvedLimit } : {}),
       consentGiven: true,
       clientRequestId,
     },

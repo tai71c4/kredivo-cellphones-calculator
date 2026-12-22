@@ -2,7 +2,11 @@ import mongoose from 'mongoose';
 import { NextResponse } from 'next/server';
 import { getAuthenticatedStaff } from '@/lib/auth';
 import { connectDB } from '@/lib/mongodb';
-import { isValidConsultationStatus } from '@/lib/validations';
+import { APPROVED_LIMIT_BOUNDS } from '@/lib/pricingConfig';
+import {
+  isValidApprovedLimit,
+  isValidConsultationStatus,
+} from '@/lib/validations';
 import {
   Consultation,
   toConsultationDTO,
@@ -46,21 +50,48 @@ export async function PATCH(
     );
   }
 
-  const rawStatus = (body as Record<string, unknown>).status;
+  const payload = body as Record<string, unknown>;
+  const rawStatus = payload.status;
   if (!isValidConsultationStatus(rawStatus)) {
     return NextResponse.json(
-      { error: 'Trạng thái không hợp lệ (chỉ nhận PENDING, APPROVED, REJECTED).' },
+      { error: 'Trạng thái không hợp lệ (chỉ nhận APPROVED hoặc REJECTED).' },
       { status: 400 }
     );
   }
 
+  const setUpdate: Record<string, unknown> = { status: rawStatus };
+  const unsetUpdate: Record<string, ''> = {};
+
+  if (rawStatus === 'APPROVED') {
+    const rawLimit = payload.approvedLimit;
+    if (rawLimit !== undefined && rawLimit !== null && rawLimit !== '') {
+      if (!isValidApprovedLimit(rawLimit)) {
+        return NextResponse.json(
+          {
+            error: `Hạn mức duyệt phải là số nguyên từ 1 đến ${APPROVED_LIMIT_BOUNDS.MAX.toLocaleString('vi-VN')} đ.`,
+          },
+          { status: 400 }
+        );
+      }
+      setUpdate.approvedLimit = rawLimit;
+    } else {
+      unsetUpdate.approvedLimit = '';
+    }
+  } else {
+    unsetUpdate.approvedLimit = '';
+  }
+
+  const updateDoc: Record<string, unknown> = { $set: setUpdate };
+  if (Object.keys(unsetUpdate).length > 0) {
+    updateDoc.$unset = unsetUpdate;
+  }
+
   try {
     await connectDB();
-    const updated = await Consultation.findByIdAndUpdate(
-      id,
-      { $set: { status: rawStatus } },
-      { new: true, runValidators: true }
-    ).lean<ConsultationRecordLike | null>();
+    const updated = await Consultation.findByIdAndUpdate(id, updateDoc, {
+      new: true,
+      runValidators: true,
+    }).lean<ConsultationRecordLike | null>();
 
     if (!updated) {
       return NextResponse.json(

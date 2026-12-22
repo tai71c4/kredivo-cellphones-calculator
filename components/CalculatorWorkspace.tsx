@@ -13,6 +13,7 @@ import { InstallmentResults } from '@/components/InstallmentResults';
 import { ShiftScheduleManager } from '@/components/ShiftScheduleManager';
 import { isValidProductPrice } from '@/lib/calculations';
 import {
+  isValidApprovedLimit,
   isValidBirthYear,
   isValidGmail,
   isValidPhone,
@@ -41,7 +42,9 @@ const INITIAL_FORM: ConsultationFormState = {
   priceText: '',
   priceValue: null,
   customerType: 'REGULAR',
-  status: 'PENDING',
+  status: 'APPROVED',
+  approvedLimitText: '',
+  approvedLimitValue: null,
   hasInsurance: true,
   consentGiven: false,
 };
@@ -112,6 +115,13 @@ export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
     ) {
       missing.push('Năm sinh hợp lệ (4 chữ số)');
     }
+    if (
+      form.status === 'APPROVED' &&
+      form.approvedLimitText.trim().length > 0 &&
+      !isValidApprovedLimit(form.approvedLimitValue)
+    ) {
+      missing.push('Hạn mức duyệt hợp lệ');
+    }
     if (form.productName.trim().length < 2) {
       missing.push('Tên sản phẩm');
     }
@@ -153,6 +163,13 @@ export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
       }
       if (form.birthYearValue !== null && isValidBirthYear(form.birthYearValue)) {
         payload.birthYear = form.birthYearValue;
+      }
+      if (
+        form.status === 'APPROVED' &&
+        form.approvedLimitValue !== null &&
+        isValidApprovedLimit(form.approvedLimitValue)
+      ) {
+        payload.approvedLimit = form.approvedLimitValue;
       }
 
       try {
