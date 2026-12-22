@@ -12,7 +12,12 @@ import { ConsultationHistory } from '@/components/ConsultationHistory';
 import { InstallmentResults } from '@/components/InstallmentResults';
 import { ShiftScheduleManager } from '@/components/ShiftScheduleManager';
 import { isValidProductPrice } from '@/lib/calculations';
-import { isValidGmail, isValidPhone, normalizePhone } from '@/lib/validations';
+import {
+  isValidBirthYear,
+  isValidGmail,
+  isValidPhone,
+  normalizePhone,
+} from '@/lib/validations';
 import type { ConsultationDTO, InstallmentTerm } from '@/types/consultation';
 
 interface CalculatorWorkspaceProps {
@@ -30,10 +35,13 @@ const INITIAL_FORM: ConsultationFormState = {
   customerName: '',
   customerPhone: '',
   customerEmail: '',
+  birthYearText: '',
+  birthYearValue: null,
   productName: '',
   priceText: '',
   priceValue: null,
   customerType: 'REGULAR',
+  status: 'PENDING',
   hasInsurance: true,
   consentGiven: false,
 };
@@ -98,6 +106,12 @@ export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
     ) {
       missing.push('Gmail HSSV hợp lệ (@gmail.com)');
     }
+    if (
+      form.birthYearText.trim().length > 0 &&
+      !isValidBirthYear(form.birthYearValue)
+    ) {
+      missing.push('Năm sinh hợp lệ (4 chữ số)');
+    }
     if (form.productName.trim().length < 2) {
       missing.push('Tên sản phẩm');
     }
@@ -126,6 +140,7 @@ export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
         productName: form.productName.trim(),
         price: form.priceValue,
         customerType: form.customerType,
+        status: form.status,
         hasInsurance: form.hasInsurance,
         selectedTerm: term,
         consentGiven: form.consentGiven,
@@ -135,6 +150,9 @@ export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
       // Strictly only send Gmail when customerType === 'STUDENT' and provided
       if (form.customerType === 'STUDENT' && form.customerEmail.trim().length > 0) {
         payload.customerEmail = form.customerEmail.trim().toLowerCase();
+      }
+      if (form.birthYearValue !== null && isValidBirthYear(form.birthYearValue)) {
+        payload.birthYear = form.birthYearValue;
       }
 
       try {

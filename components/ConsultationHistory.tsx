@@ -11,9 +11,14 @@ import {
   X,
 } from 'lucide-react';
 import { HistoryCard } from '@/components/HistoryCard';
+import {
+  CONSULTATION_STATUSES,
+  CONSULTATION_STATUS_LABELS,
+} from '@/lib/pricingConfig';
 import type {
   ConsultationDTO,
   ConsultationListResponse,
+  ConsultationStatus,
 } from '@/types/consultation';
 
 interface ConsultationHistoryProps {
@@ -27,6 +32,7 @@ export function ConsultationHistory({
 }: ConsultationHistoryProps) {
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<ConsultationStatus | 'ALL'>('ALL');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
@@ -63,6 +69,7 @@ export function ConsultationHistory({
         limit: String(limit),
       });
       if (debouncedQuery) params.set('q', debouncedQuery);
+      if (statusFilter !== 'ALL') params.set('status', statusFilter);
       if (fromDate) params.set('from', fromDate);
       if (toDate) params.set('to', toDate);
 
@@ -93,22 +100,39 @@ export function ConsultationHistory({
     } finally {
       setLoading(false);
     }
-  }, [page, limit, debouncedQuery, fromDate, toDate, onUnauthorized]);
+  }, [page, limit, debouncedQuery, statusFilter, fromDate, toDate, onUnauthorized]);
 
   useEffect(() => {
     void fetchHistory();
   }, [fetchHistory, refreshSignal]);
 
   const hasActiveFilters =
-    searchInput.trim().length > 0 || fromDate.length > 0 || toDate.length > 0;
+    searchInput.trim().length > 0 ||
+    statusFilter !== 'ALL' ||
+    fromDate.length > 0 ||
+    toDate.length > 0;
 
   function handleResetFilters() {
     setSearchInput('');
     setDebouncedQuery('');
+    setStatusFilter('ALL');
     setFromDate('');
     setToDate('');
     setPage(1);
   }
+
+  const handleStatusUpdated = useCallback(
+    (updated: ConsultationDTO) => {
+      if (statusFilter !== 'ALL' && updated.status !== statusFilter) {
+        void fetchHistory();
+        return;
+      }
+      setItems((prev) =>
+        prev.map((entry) => (entry.id === updated.id ? updated : entry))
+      );
+    },
+    [statusFilter, fetchHistory]
+  );
 
   return (
     <section aria-label="Lịch sử tư vấn" className="space-y-4">
@@ -166,6 +190,50 @@ export function ConsultationHistory({
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
+        </div>
+
+        {/* Status Filter Pills */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFilter('ALL');
+              setPage(1);
+            }}
+            className={`min-h-[34px] rounded-full border px-3 text-xs font-bold transition-colors ${
+              statusFilter === 'ALL'
+                ? 'border-slate-900 bg-slate-900 text-white'
+                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            Tất cả
+          </button>
+          {CONSULTATION_STATUSES.map((st) => {
+            const active = statusFilter === st;
+            const activeStyle =
+              st === 'APPROVED'
+                ? 'border-emerald-600 bg-emerald-600 text-white'
+                : st === 'REJECTED'
+                  ? 'border-kredivo bg-kredivo text-white'
+                  : 'border-amber-500 bg-amber-500 text-white';
+            return (
+              <button
+                key={st}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(st);
+                  setPage(1);
+                }}
+                className={`min-h-[34px] rounded-full border px-3 text-xs font-bold transition-colors ${
+                  active
+                    ? activeStyle
+                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {CONSULTATION_STATUS_LABELS[st]}
+              </button>
+            );
+          })}
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -279,7 +347,12 @@ export function ConsultationHistory({
         <>
           <div className="space-y-3">
             {items.map((item) => (
-              <HistoryCard key={item.id} item={item} />
+              <HistoryCard
+                key={item.id}
+                item={item}
+                onStatusUpdated={handleStatusUpdated}
+                onUnauthorized={onUnauthorized}
+              />
             ))}
           </div>
 

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { maskPhoneNumber } from '@/lib/formatCurrency';
 import {
+  calculateAgeFromBirthYear,
   escapeRegex,
+  isValidBirthYear,
+  isValidConsultationStatus,
   isValidGmail,
   isValidPhone,
   normalizePhone,
@@ -131,5 +134,51 @@ describe('consent and regex escaping', () => {
     expect(escapeRegex('iPhone (16) + [Pro].*?^$')).toBe(
       'iPhone \\(16\\) \\+ \\[Pro\\]\\.\\*\\?\\^\\$'
     );
+  });
+});
+
+describe('birthYear, age calculation, and consultation status', () => {
+  it('calculates age accurately from birthYear', () => {
+    expect(calculateAgeFromBirthYear(2002, 2026)).toBe(24);
+    expect(calculateAgeFromBirthYear(2000, 2026)).toBe(26);
+    expect(isValidBirthYear(2002, 2026)).toBe(true);
+    expect(isValidBirthYear(1899, 2026)).toBe(false);
+    expect(isValidBirthYear(2027, 2026)).toBe(false);
+    expect(isValidBirthYear(2002.5, 2026)).toBe(false);
+  });
+
+  it('defaults status to PENDING and accepts optional birthYear + APPROVED/REJECTED', () => {
+    const defaultRes = validateConsultationInput(BASE_VALID_REGULAR);
+    expect(defaultRes.valid).toBe(true);
+    if (defaultRes.valid) {
+      expect(defaultRes.data.status).toBe('PENDING');
+      expect(defaultRes.data.birthYear).toBeUndefined();
+    }
+
+    const withBirthAndStatus = validateConsultationInput({
+      ...BASE_VALID_REGULAR,
+      birthYear: 2001,
+      status: 'APPROVED',
+    });
+    expect(withBirthAndStatus.valid).toBe(true);
+    if (withBirthAndStatus.valid) {
+      expect(withBirthAndStatus.data.birthYear).toBe(2001);
+      expect(withBirthAndStatus.data.status).toBe('APPROVED');
+    }
+  });
+
+  it('rejects invalid birthYear and invalid status', () => {
+    expect(isValidConsultationStatus('APPROVED')).toBe(true);
+    expect(isValidConsultationStatus('REJECTED')).toBe(true);
+    expect(isValidConsultationStatus('UNKNOWN')).toBe(false);
+
+    const badRes = validateConsultationInput({
+      ...BASE_VALID_REGULAR,
+      birthYear: 1850,
+      status: 'INVALID',
+    });
+    expect(badRes.valid).toBe(false);
+    expect(badRes.fieldErrors.birthYear).toBeTruthy();
+    expect(badRes.fieldErrors.status).toBeTruthy();
   });
 });

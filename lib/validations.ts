@@ -3,8 +3,16 @@ import {
   isValidCustomerType,
   isValidProductPrice,
 } from '@/lib/calculations';
-import { PRICE_LIMITS, SUPPORTED_TERMS } from '@/lib/pricingConfig';
-import type { ValidatedConsultationInput } from '@/types/consultation';
+import {
+  BIRTH_YEAR_LIMITS,
+  CONSULTATION_STATUSES,
+  PRICE_LIMITS,
+  SUPPORTED_TERMS,
+} from '@/lib/pricingConfig';
+import type {
+  ConsultationStatus,
+  ValidatedConsultationInput,
+} from '@/types/consultation';
 
 export const PHONE_REGEX = /^0(3|5|7|8|9)\d{8}$/;
 export const GMAIL_REGEX = /^[a-z0-9._%+-]+@gmail\.com$/;
@@ -42,6 +50,35 @@ export function normalizeEmail(raw: string): string {
 export function isValidGmail(raw: string): boolean {
   const normalized = normalizeEmail(raw);
   return GMAIL_REGEX.test(normalized);
+}
+
+export function isValidConsultationStatus(
+  value: unknown
+): value is ConsultationStatus {
+  return (
+    typeof value === 'string' &&
+    (CONSULTATION_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+export function isValidBirthYear(
+  value: unknown,
+  referenceYear = new Date().getFullYear()
+): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    Number.isInteger(value) &&
+    value >= BIRTH_YEAR_LIMITS.MIN &&
+    value <= referenceYear
+  );
+}
+
+export function calculateAgeFromBirthYear(
+  birthYear: number,
+  referenceYear = new Date().getFullYear()
+): number {
+  return Math.max(0, referenceYear - birthYear);
 }
 
 /**
@@ -122,6 +159,32 @@ export function validateConsultationInput(
     customerEmail = undefined;
   }
 
+  // birthYear (optional; if provided must be integer between 1900 and current year)
+  let birthYear: number | undefined;
+  const currentYear = new Date().getFullYear();
+  if (
+    input.birthYear !== undefined &&
+    input.birthYear !== null &&
+    input.birthYear !== ''
+  ) {
+    if (!isValidBirthYear(input.birthYear, currentYear)) {
+      fieldErrors.birthYear = `Năm sinh không hợp lệ (nhập 4 chữ số từ ${BIRTH_YEAR_LIMITS.MIN} đến ${currentYear}).`;
+    } else {
+      birthYear = input.birthYear;
+    }
+  }
+
+  // status (optional on create, defaults to PENDING)
+  let status: ConsultationStatus = 'PENDING';
+  if (input.status !== undefined && input.status !== null && input.status !== '') {
+    if (!isValidConsultationStatus(input.status)) {
+      fieldErrors.status =
+        'Trạng thái duyệt không hợp lệ (PENDING, APPROVED hoặc REJECTED).';
+    } else {
+      status = input.status;
+    }
+  }
+
   // productName
   const productName =
     typeof input.productName === 'string' ? input.productName.trim() : '';
@@ -190,11 +253,13 @@ export function validateConsultationInput(
       customerName,
       customerPhone,
       ...(customerEmail ? { customerEmail } : {}),
+      ...(birthYear !== undefined ? { birthYear } : {}),
       productName,
       price,
       customerType: input.customerType,
       hasInsurance: input.hasInsurance,
       selectedTerm: input.selectedTerm,
+      status,
       consentGiven: true,
       clientRequestId,
     },

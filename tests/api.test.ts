@@ -7,11 +7,13 @@ interface MockDoc {
   customerName: string;
   customerPhone: string;
   customerEmail?: string;
+  birthYear?: number;
   productName: string;
   price: number;
   customerType: 'STUDENT' | 'REGULAR';
   hasInsurance: boolean;
   selectedTerm: 3 | 6 | 9 | 12;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
   monthlyPayment: number;
   principalPerMonth: number;
   insuranceTotal: number;
@@ -32,6 +34,13 @@ function makeObjectIdHex(n: number): string {
 }
 
 function matchesFilter(doc: MockDoc, filter: Record<string, unknown>): boolean {
+  if (Array.isArray(filter.$and)) {
+    const andMatched = filter.$and.every((cond) =>
+      matchesFilter(doc, cond as Record<string, unknown>)
+    );
+    if (!andMatched) return false;
+  }
+
   if (Array.isArray(filter.$or)) {
     const orMatched = filter.$or.some((cond) =>
       matchesFilter(doc, cond as Record<string, unknown>)
@@ -40,7 +49,7 @@ function matchesFilter(doc: MockDoc, filter: Record<string, unknown>): boolean {
   }
 
   for (const [key, value] of Object.entries(filter)) {
-    if (key === '$or') continue;
+    if (key === '$or' || key === '$and') continue;
     if (key === 'createdAt' && value && typeof value === 'object') {
       const range = value as { $gte?: Date; $lte?: Date };
       if (range.$gte && doc.createdAt < range.$gte) return false;
@@ -49,7 +58,11 @@ function matchesFilter(doc: MockDoc, filter: Record<string, unknown>): boolean {
     }
 
     const docVal = doc[key as keyof MockDoc];
-    if (value && typeof value === 'object' && '$regex' in value) {
+    if (value && typeof value === 'object' && '$exists' in value) {
+      const existsSpec = (value as { $exists: boolean }).$exists;
+      const actuallyExists = docVal !== undefined;
+      if (actuallyExists !== existsSpec) return false;
+    } else if (value && typeof value === 'object' && '$regex' in value) {
       const regexSpec = value as { $regex: string; $options?: string };
       const re = new RegExp(regexSpec.$regex, regexSpec.$options ?? '');
       if (typeof docVal !== 'string' || !re.test(docVal)) return false;
@@ -104,6 +117,19 @@ vi.mock('@/models/Consultation', async () => {
       }),
     })),
 
+    findByIdAndUpdate: vi.fn(
+      (id: string, update: { $set?: Partial<MockDoc> }) => ({
+        lean: async () => {
+          const found = mockStore.find((item) => item._id === id);
+          if (!found) return null;
+          if (update.$set) {
+            Object.assign(found, update.$set);
+          }
+          return found;
+        },
+      })
+    ),
+
     find: vi.fn((filter: Record<string, unknown>) => {
       let matched = mockStore.filter((item) => matchesFilter(item, filter));
       let skipCount = 0;
@@ -144,6 +170,7 @@ vi.mock('@/models/Consultation', async () => {
 
 import { POST as loginPOST } from '@/app/api/auth/login/route';
 import { GET as phoneGET } from '@/app/api/consultations/[id]/phone/route';
+import { PATCH as consultationPATCH } from '@/app/api/consultations/[id]/route';
 import {
   GET as consultationsGET,
   POST as consultationsPOST,
@@ -447,6 +474,69 @@ describe('API Routes: Auth & Consultations', () => {
       expect(revealRes.status).toBe(200);
       const revealBody = (await revealRes.json()) as { customerPhone: string };
       expect(revealBody.customerPhone).toBe('0938112233');
+    });
+
+    it('updates consultation status via PATCH and filters history by status', async () => {
+      const createRes = await consultationsPOST(
+        new Request('http://localhost/api/consultations', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            cookie: staffCookie,
+          },
+          body: JSON.stringify({
+            customerName: 'Nguyễn Minh Khôi',
+            customerPhone: '0909111222',
+            birthYear: 2002,
+            productName: 'iPhone 16 Pro',
+            price: 28_000_000,
+            customerType: 'REGULAR',
+            hasInsurance: true,
+            selectedTerm: 12,
+            consentGiven: true,
+            clientRequestId: 'req-status-test-0001',
+          }),
+        })
+      );
+      expect(createRes.status).toBe(201);
+      const created = (await createRes.json()) as {
+        item: { id: string; status: string; birthYear?: number };
+      };
+      expect(created.item.status).toBe('PENDING');
+      expect(created.item.birthYear).toBe(2002);
+
+      // Update to APPROVED
+      const patchRes = await consultationPATCH(
+        new Request(`http://localhost/api/consultations/${created.item.id}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            cookie: staffCookie,
+          },
+          body: JSON.stringify({ status: 'APPROVED' }),
+        }),
+        { params: Promise.resolve({ id: created.item.id }) }
+      );
+      expect(patchRes.status).toBe(200);
+      const patched = (await patchRes.json()) as { item: { status: string } };
+      expect(patched.item.status).toBe('APPROVED');
+
+      // Filter by APPROVED returns 1, filter by REJECTED returns 0
+      const approvedList = await consultationsGET(
+        new Request('http://localhost/api/consultations?status=APPROVED', {
+          headers: { cookie: staffCookie },
+        })
+      );
+      const approvedBody = (await approvedList.json()) as { total: number };
+      expect(approvedBody.total).toBe(1);
+
+      const rejectedList = await consultationsGET(
+        new Request('http://localhost/api/consultations?status=REJECTED', {
+          headers: { cookie: staffCookie },
+        })
+      );
+      const rejectedBody = (await rejectedList.json()) as { total: number };
+      expect(rejectedBody.total).toBe(0);
     });
   });
 });

@@ -3,34 +3,46 @@
 import { useLayoutEffect, useRef } from 'react';
 import {
   AlertTriangle,
+  Cake,
+  CheckCircle2,
+  Clock,
   Info,
   Mail,
   Phone,
   ShieldCheck,
   Smartphone,
   User,
+  XCircle,
 } from 'lucide-react';
 import { formatNumberWithDots } from '@/lib/formatCurrency';
 import {
+  BIRTH_YEAR_LIMITS,
+  CONSULTATION_STATUSES,
+  CONSULTATION_STATUS_LABELS,
   CUSTOMER_TYPE_LABELS,
   INSURANCE_RATE_DISPLAY,
   PRICE_LIMITS,
 } from '@/lib/pricingConfig';
 import {
+  calculateAgeFromBirthYear,
+  isValidBirthYear,
   isValidGmail,
   isValidPhone,
   normalizePhone,
 } from '@/lib/validations';
-import type { CustomerType } from '@/types/consultation';
+import type { ConsultationStatus, CustomerType } from '@/types/consultation';
 
 export interface ConsultationFormState {
   customerName: string;
   customerPhone: string;
   customerEmail: string;
+  birthYearText: string;
+  birthYearValue: number | null;
   productName: string;
   priceText: string;
   priceValue: number | null;
   customerType: CustomerType;
+  status: ConsultationStatus;
   hasInsurance: boolean;
   consentGiven: boolean;
 }
@@ -131,6 +143,16 @@ export function ConsultationForm({
     updateField('customerPhone', normalized.slice(0, 13));
   }
 
+  function handleBirthYearChange(raw: string) {
+    const digits = raw.replace(/\D/g, '').slice(0, 4);
+    const parsed = digits.length === 4 ? Number.parseInt(digits, 10) : null;
+    onChange({
+      ...value,
+      birthYearText: digits,
+      birthYearValue: parsed !== null && Number.isInteger(parsed) ? parsed : null,
+    });
+  }
+
   function handlePriceChange(event: React.ChangeEvent<HTMLInputElement>) {
     const raw = event.target.value;
     const selectionStart = event.target.selectionStart ?? raw.length;
@@ -197,6 +219,24 @@ export function ConsultationForm({
           ? 'Chỉ chấp nhận địa chỉ @gmail.com (ví dụ: ten@gmail.com).'
           : null))
       : null;
+
+  const currentYear = new Date().getFullYear();
+  const birthYearTrimmed = value.birthYearText.trim();
+  const hasValidBirthYear =
+    birthYearTrimmed.length === 4 &&
+    isValidBirthYear(value.birthYearValue, currentYear);
+  const computedAge =
+    hasValidBirthYear && value.birthYearValue !== null
+      ? calculateAgeFromBirthYear(value.birthYearValue, currentYear)
+      : null;
+  const showBirthYearError =
+    birthYearTrimmed.length === 4 ||
+    (touched.birthYear && birthYearTrimmed.length > 0);
+  const birthYearError =
+    serverFieldErrors.birthYear ??
+    (showBirthYearError && !hasValidBirthYear
+      ? `Năm sinh phải gồm 4 số từ ${BIRTH_YEAR_LIMITS.MIN} đến ${currentYear}.`
+      : null);
 
   const trimmedProduct = value.productName.trim();
   const productError =
@@ -385,6 +425,54 @@ export function ConsultationForm({
           </div>
         )}
 
+        {/* Birth Year -> Auto Age */}
+        <div className="sm:col-span-2">
+          <label
+            htmlFor="birthYear"
+            className="mb-1.5 block text-sm font-medium text-slate-700"
+          >
+            Năm sinh <span className="font-normal text-slate-400">(không bắt buộc · tự tính tuổi)</span>
+          </label>
+          <div className="relative">
+            <Cake
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              id="birthYear"
+              name="birthYear"
+              type="text"
+              inputMode="numeric"
+              maxLength={4}
+              autoComplete="off"
+              placeholder="Ví dụ: 2002"
+              value={value.birthYearText}
+              onChange={(e) => handleBirthYearChange(e.target.value)}
+              onBlur={() => onBlurField('birthYear')}
+              aria-invalid={Boolean(birthYearError)}
+              className={`min-h-[46px] w-full rounded-xl border bg-white pl-10 pr-36 text-base font-semibold tabular-nums text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                birthYearError
+                  ? 'border-red-400 focus:border-red-500 focus:ring-red-200'
+                  : 'border-slate-300 focus:border-kredivo focus:ring-kredivo/20'
+              }`}
+            />
+            {computedAge !== null && (
+              <span
+                className={`pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ${
+                  computedAge < 18
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-emerald-100 text-emerald-800'
+                }`}
+              >
+                {computedAge} tuổi{computedAge < 18 ? ' (<18)' : ''}
+              </span>
+            )}
+          </div>
+          {birthYearError && (
+            <p className="mt-1 text-xs font-medium text-red-600">{birthYearError}</p>
+          )}
+        </div>
+
         {/* Product Name */}
         <div>
           <label
@@ -475,6 +563,54 @@ export function ConsultationForm({
             <p className="mt-1 text-xs font-medium text-red-600">{priceError}</p>
           )}
         </div>
+      </div>
+
+      {/* Consultation Approval Status */}
+      <div className="mt-5">
+        <span className="mb-2 block text-sm font-medium text-slate-700">
+          Trạng thái hồ sơ
+        </span>
+        <div
+          role="radiogroup"
+          aria-label="Trạng thái hồ sơ"
+          className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1"
+        >
+          {CONSULTATION_STATUSES.map((statusOption) => {
+            const active = value.status === statusOption;
+            const activeClass =
+              statusOption === 'APPROVED'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : statusOption === 'REJECTED'
+                  ? 'bg-kredivo text-white shadow-sm'
+                  : 'bg-amber-500 text-white shadow-sm';
+            return (
+              <button
+                key={statusOption}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => updateField('status', statusOption)}
+                className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-bold transition-colors sm:text-sm ${
+                  active
+                    ? activeClass
+                    : 'text-slate-600 hover:bg-white/60 hover:text-slate-900'
+                }`}
+              >
+                {statusOption === 'APPROVED' ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : statusOption === 'REJECTED' ? (
+                  <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{CONSULTATION_STATUS_LABELS[statusOption]}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-1 text-xs text-slate-500">
+          Có thể chọn sẵn khi lưu hoặc bấm đổi nhanh <strong>Đã duyệt / Từ chối</strong> ngay trong lịch sử.
+        </p>
       </div>
 
       {/* Insurance Option */}

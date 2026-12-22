@@ -4,6 +4,7 @@ import { calculateInstallment } from '@/lib/calculations';
 import { connectDB } from '@/lib/mongodb';
 import {
   escapeRegex,
+  isValidConsultationStatus,
   normalizePhone,
   validateConsultationInput,
 } from '@/lib/validations';
@@ -64,10 +65,12 @@ export async function GET(request: Request) {
         : DEFAULT_LIMIT;
 
     const queryText = (searchParams.get('q') ?? '').trim();
+    const rawStatus = (searchParams.get('status') ?? '').trim().toUpperCase();
+    const statusFilter = isValidConsultationStatus(rawStatus) ? rawStatus : null;
     const fromDate = parseDateBound(searchParams.get('from'), 'start');
     const toDate = parseDateBound(searchParams.get('to'), 'end');
 
-    const filter: Record<string, unknown> = {};
+    const andConditions: Record<string, unknown>[] = [];
 
     if (queryText.length > 0) {
       const safeRegex = escapeRegex(queryText);
@@ -86,15 +89,32 @@ export async function GET(request: Request) {
         });
       }
 
-      filter.$or = orConditions;
+      andConditions.push({ $or: orConditions });
+    }
+
+    if (statusFilter) {
+      if (statusFilter === 'PENDING') {
+        andConditions.push({
+          $or: [{ status: 'PENDING' }, { status: { $exists: false } }],
+        });
+      } else {
+        andConditions.push({ status: statusFilter });
+      }
     }
 
     if (fromDate || toDate) {
       const createdAtFilter: Record<string, Date> = {};
       if (fromDate) createdAtFilter.$gte = fromDate;
       if (toDate) createdAtFilter.$lte = toDate;
-      filter.createdAt = createdAtFilter;
+      andConditions.push({ createdAt: createdAtFilter });
     }
+
+    const filter: Record<string, unknown> =
+      andConditions.length === 0
+        ? {}
+        : andConditions.length === 1
+          ? (andConditions[0] ?? {})
+          : { $and: andConditions };
 
     await connectDB();
 
@@ -181,11 +201,15 @@ export async function POST(request: Request) {
       ...(validated.customerType === 'STUDENT' && validated.customerEmail
         ? { customerEmail: validated.customerEmail }
         : {}),
+      ...(validated.birthYear !== undefined
+        ? { birthYear: validated.birthYear }
+        : {}),
       productName: validated.productName,
       price: validated.price,
       customerType: validated.customerType,
       hasInsurance: validated.hasInsurance,
       selectedTerm: validated.selectedTerm,
+      status: validated.status,
       monthlyPayment: calculated.monthlyPayment,
       principalPerMonth: calculated.principalPerMonth,
       insuranceTotal: calculated.insuranceTotal,

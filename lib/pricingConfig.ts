@@ -1,4 +1,8 @@
-import type { CustomerType, InstallmentTerm } from '@/types/consultation';
+import type {
+  ConsultationStatus,
+  CustomerType,
+  InstallmentTerm,
+} from '@/types/consultation';
 
 /**
  * Single source of truth for all Kredivo x CellphoneS pricing rates,
@@ -12,6 +16,24 @@ export const CUSTOMER_TYPE_LABELS: Readonly<Record<CustomerType, string>> = {
   STUDENT: 'HSSV',
   REGULAR: 'Khách thường',
 };
+
+export const CONSULTATION_STATUSES: readonly ConsultationStatus[] = [
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+] as const;
+
+export const CONSULTATION_STATUS_LABELS: Readonly<
+  Record<ConsultationStatus, string>
+> = {
+  PENDING: 'Chờ duyệt',
+  APPROVED: 'Đã duyệt',
+  REJECTED: 'Từ chối',
+};
+
+export const BIRTH_YEAR_LIMITS = {
+  MIN: 1900,
+} as const;
 
 export const PRICE_LIMITS = {
   MIN: 1,

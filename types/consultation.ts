@@ -2,6 +2,8 @@ export type CustomerType = 'STUDENT' | 'REGULAR';
 
 export type InstallmentTerm = 3 | 6 | 9 | 12;
 
+export type ConsultationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
 export interface InstallmentCalculationInput {
   price: number;
   term: InstallmentTerm;
@@ -25,11 +27,13 @@ export interface ConsultationCreatePayload {
   customerName: string;
   customerPhone: string;
   customerEmail?: string;
+  birthYear?: number;
   productName: string;
   price: number;
   customerType: CustomerType;
   hasInsurance: boolean;
   selectedTerm: InstallmentTerm;
+  status?: ConsultationStatus;
   consentGiven: boolean;
   clientRequestId: string;
 }
@@ -38,11 +42,13 @@ export interface ValidatedConsultationInput {
   customerName: string;
   customerPhone: string;
   customerEmail?: string;
+  birthYear?: number;
   productName: string;
   price: number;
   customerType: CustomerType;
   hasInsurance: boolean;
   selectedTerm: InstallmentTerm;
+  status: ConsultationStatus;
   consentGiven: true;
   clientRequestId: string;
 }
@@ -52,11 +58,13 @@ export interface ConsultationDTO {
   customerName: string;
   customerPhoneMasked: string;
   customerEmail?: string;
+  birthYear?: number;
   productName: string;
   price: number;
   customerType: CustomerType;
   hasInsurance: boolean;
   selectedTerm: InstallmentTerm;
+  status: ConsultationStatus;
   monthlyPayment: number;
   principalPerMonth: number;
   insuranceTotal: number;

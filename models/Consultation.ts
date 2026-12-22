@@ -1,6 +1,8 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
 import { maskPhoneNumber } from '@/lib/formatCurrency';
 import {
+  BIRTH_YEAR_LIMITS,
+  CONSULTATION_STATUSES,
   CUSTOMER_TYPES,
   PRICE_LIMITS,
   SUPPORTED_TERMS,
@@ -13,11 +15,13 @@ import {
   PHONE_REGEX,
   PRODUCT_MAX_LENGTH,
   PRODUCT_MIN_LENGTH,
+  isValidBirthYear,
   normalizeEmail,
   normalizePhone,
 } from '@/lib/validations';
 import type {
   ConsultationDTO,
+  ConsultationStatus,
   CustomerType,
   InstallmentTerm,
 } from '@/types/consultation';
@@ -26,11 +30,13 @@ export interface IConsultation {
   customerName: string;
   customerPhone: string;
   customerEmail?: string;
+  birthYear?: number;
   productName: string;
   price: number;
   customerType: CustomerType;
   hasInsurance: boolean;
   selectedTerm: InstallmentTerm;
+  status: ConsultationStatus;
   monthlyPayment: number;
   principalPerMonth: number;
   insuranceTotal: number;
@@ -87,6 +93,15 @@ const ConsultationSchema = new Schema<ConsultationDocument>(
         message: 'Email HSSV phải là địa chỉ @gmail.com hợp lệ.',
       },
     },
+    birthYear: {
+      type: Number,
+      min: [BIRTH_YEAR_LIMITS.MIN, `Năm sinh tối thiểu ${BIRTH_YEAR_LIMITS.MIN}.`],
+      validate: {
+        validator: (value: number | undefined | null) =>
+          value === undefined || value === null || isValidBirthYear(value),
+        message: 'Năm sinh không hợp lệ.',
+      },
+    },
     productName: {
       type: String,
       required: [true, 'Tên sản phẩm là bắt buộc.'],
@@ -119,6 +134,12 @@ const ConsultationSchema = new Schema<ConsultationDocument>(
       type: Number,
       enum: SUPPORTED_TERMS,
       required: [true, 'Kỳ hạn trả góp là bắt buộc.'],
+    },
+    status: {
+      type: String,
+      enum: CONSULTATION_STATUSES,
+      default: 'PENDING',
+      required: true,
     },
     monthlyPayment: {
       type: Number,
@@ -195,6 +216,7 @@ ConsultationSchema.index(
 ConsultationSchema.index({ customerPhone: 1 });
 ConsultationSchema.index({ customerName: 1 });
 ConsultationSchema.index({ productName: 1 });
+ConsultationSchema.index({ status: 1, createdAt: -1 });
 ConsultationSchema.index({ clientRequestId: 1 }, { unique: true });
 
 export const Consultation: Model<ConsultationDocument> =
@@ -206,11 +228,13 @@ export interface ConsultationRecordLike {
   customerName: string;
   customerPhone: string;
   customerEmail?: string | null;
+  birthYear?: number | null;
   productName: string;
   price: number;
   customerType: CustomerType;
   hasInsurance: boolean;
   selectedTerm: InstallmentTerm;
+  status?: ConsultationStatus;
   monthlyPayment: number;
   principalPerMonth: number;
   insuranceTotal: number;
@@ -243,11 +267,13 @@ export function toConsultationDTO(doc: ConsultationRecordLike): ConsultationDTO 
     ...(doc.customerType === 'STUDENT' && doc.customerEmail
       ? { customerEmail: doc.customerEmail }
       : {}),
+    ...(typeof doc.birthYear === 'number' ? { birthYear: doc.birthYear } : {}),
     productName: doc.productName,
     price: doc.price,
     customerType: doc.customerType,
     hasInsurance: doc.hasInsurance,
     selectedTerm: doc.selectedTerm,
+    status: doc.status ?? 'PENDING',
     monthlyPayment: doc.monthlyPayment,
     principalPerMonth: doc.principalPerMonth,
     insuranceTotal: doc.insuranceTotal,
