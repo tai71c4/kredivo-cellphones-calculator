@@ -4,6 +4,8 @@ import { getAuthenticatedStaff } from '@/lib/auth';
 import { connectDB } from '@/lib/mongodb';
 import { Consultation } from '@/models/Consultation';
 
+export const preferredRegion = 'sin1';
+
 export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> }

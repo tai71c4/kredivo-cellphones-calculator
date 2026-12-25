@@ -8,6 +8,7 @@ import {
   PRICE_LIMITS,
   SUPPORTED_TERMS,
   getDataRetentionSeconds,
+  isApprovedStatus,
 } from '@/lib/pricingConfig';
 import {
   GMAIL_REGEX,
@@ -220,7 +221,7 @@ ConsultationSchema.pre('validate', function (next) {
   if (this.customerType !== 'STUDENT') {
     this.customerEmail = undefined;
   }
-  if (this.status !== 'APPROVED') {
+  if (!isApprovedStatus(this.status)) {
     this.approvedLimit = undefined;
   }
   next();
@@ -281,7 +282,11 @@ export function toConsultationDTO(doc: ConsultationRecordLike): ConsultationDTO 
       : new Date(doc.createdAt).toISOString();
 
   const normalizedStatus: ConsultationStatus =
-    doc.status === 'REJECTED' ? 'REJECTED' : 'APPROVED';
+    doc.status === 'REJECTED'
+      ? 'REJECTED'
+      : doc.status === 'APPROVED_UNUSED'
+        ? 'APPROVED_UNUSED'
+        : 'APPROVED';
 
   return {
     id: String(doc._id),
@@ -297,7 +302,7 @@ export function toConsultationDTO(doc: ConsultationRecordLike): ConsultationDTO 
     hasInsurance: doc.hasInsurance,
     selectedTerm: doc.selectedTerm,
     status: normalizedStatus,
-    ...(normalizedStatus === 'APPROVED' && typeof doc.approvedLimit === 'number'
+    ...(isApprovedStatus(normalizedStatus) && typeof doc.approvedLimit === 'number'
       ? { approvedLimit: doc.approvedLimit }
       : {}),
     monthlyPayment: doc.monthlyPayment,

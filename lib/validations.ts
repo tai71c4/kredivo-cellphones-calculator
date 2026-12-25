@@ -9,6 +9,7 @@ import {
   CONSULTATION_STATUSES,
   PRICE_LIMITS,
   SUPPORTED_TERMS,
+  isApprovedStatus,
 } from '@/lib/pricingConfig';
 import type {
   ConsultationStatus,
@@ -190,16 +191,16 @@ export function validateConsultationInput(
   if (input.status !== undefined && input.status !== null && input.status !== '') {
     if (!isValidConsultationStatus(input.status)) {
       fieldErrors.status =
-        'Trạng thái duyệt không hợp lệ (chỉ nhận APPROVED hoặc REJECTED).';
+        'Trạng thái duyệt không hợp lệ (chỉ nhận APPROVED, APPROVED_UNUSED hoặc REJECTED).';
     } else {
       status = input.status;
     }
   }
 
-  // approvedLimit (optional; only stored when status === 'APPROVED')
+  // approvedLimit (optional; stored when status is APPROVED or APPROVED_UNUSED)
   let approvedLimit: number | undefined;
   if (
-    status === 'APPROVED' &&
+    isApprovedStatus(status) &&
     input.approvedLimit !== undefined &&
     input.approvedLimit !== null &&
     input.approvedLimit !== ''

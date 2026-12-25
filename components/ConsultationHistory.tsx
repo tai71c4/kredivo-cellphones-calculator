@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ChevronLeft,
@@ -8,9 +8,11 @@ import {
   Clock,
   RefreshCw,
   Search,
+  Wallet,
   X,
 } from 'lucide-react';
 import { HistoryCard } from '@/components/HistoryCard';
+import { formatVND } from '@/lib/formatCurrency';
 import {
   CONSULTATION_STATUSES,
   CONSULTATION_STATUS_LABELS,
@@ -40,12 +42,19 @@ export function ConsultationHistory({
 
   const [items, setItems] = useState<ConsultationDTO[]>([]);
   const [total, setTotal] = useState(0);
+  const [totalLoanAmount, setTotalLoanAmount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const isFirstSearchEffectRef = useRef(true);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
-  // Debounce search query by 300ms
+  // Debounce search query by 300ms (skip initial mount to avoid double-fetching)
   useEffect(() => {
+    if (isFirstSearchEffectRef.current) {
+      isFirstSearchEffectRef.current = false;
+      return;
+    }
     const timer = window.setTimeout(() => {
       setDebouncedQuery(searchInput.trim());
       setPage(1);
@@ -61,6 +70,10 @@ export function ConsultationHistory({
   }, [refreshSignal]);
 
   const fetchHistory = useCallback(async () => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
@@ -76,6 +89,7 @@ export function ConsultationHistory({
       const response = await fetch(`/api/consultations?${params.toString()}`, {
         method: 'GET',
         cache: 'no-store',
+        signal: controller.signal,
       });
 
       if (response.status === 401) {
@@ -94,16 +108,27 @@ export function ConsultationHistory({
 
       setItems(Array.isArray(data.items) ? data.items : []);
       setTotal(typeof data.total === 'number' ? data.total : 0);
+      setTotalLoanAmount(
+        typeof data.totalLoanAmount === 'number' ? data.totalLoanAmount : 0
+      );
       setTotalPages(typeof data.totalPages === 'number' ? data.totalPages : 1);
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return;
+      }
       setError('Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [page, limit, debouncedQuery, statusFilter, fromDate, toDate, onUnauthorized]);
 
   useEffect(() => {
     void fetchHistory();
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, [fetchHistory, refreshSignal]);
 
   const hasActiveFilters =
@@ -165,6 +190,17 @@ export function ConsultationHistory({
         </div>
       </div>
 
+      {/* Total Loan Volume Summary Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-kredivo-border bg-kredivo-light/60 px-4 py-3">
+        <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 sm:text-sm">
+          <Wallet className="h-4 w-4 text-kredivo" aria-hidden="true" />
+          <span>Tổng số tiền vay ({total} hồ sơ):</span>
+        </span>
+        <span className="text-base font-extrabold tabular-nums text-kredivo-dark sm:text-lg">
+          {formatVND(totalLoanAmount)}
+        </span>
+      </div>
+
       {/* Search & Date Filters */}
       <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
         <div className="relative">
@@ -213,7 +249,9 @@ export function ConsultationHistory({
             const activeStyle =
               st === 'APPROVED'
                 ? 'border-emerald-600 bg-emerald-600 text-white'
-                : 'border-kredivo bg-kredivo text-white';
+                : st === 'APPROVED_UNUSED'
+                  ? 'border-sky-600 bg-sky-600 text-white'
+                  : 'border-kredivo bg-kredivo text-white';
             return (
               <button
                 key={st}

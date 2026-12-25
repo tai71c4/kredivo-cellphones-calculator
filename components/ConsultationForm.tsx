@@ -6,6 +6,7 @@ import {
   Banknote,
   Cake,
   CheckCircle2,
+  Clock,
   Info,
   Mail,
   Phone,
@@ -23,6 +24,7 @@ import {
   CUSTOMER_TYPE_LABELS,
   INSURANCE_RATE_DISPLAY,
   PRICE_LIMITS,
+  isApprovedStatus,
 } from '@/lib/pricingConfig';
 import {
   calculateAgeFromBirthYear,
@@ -269,14 +271,13 @@ export function ConsultationForm({
       ? 'Vui lòng nhập giá sản phẩm hợp lệ (lớn hơn 0 đ).'
       : null);
 
-  const approvedLimitError =
-    value.status === 'APPROVED'
-      ? (serverFieldErrors.approvedLimit ??
-        (value.approvedLimitText.trim().length > 0 &&
-        !isValidApprovedLimit(value.approvedLimitValue)
-          ? `Hạn mức duyệt tối đa ${APPROVED_LIMIT_BOUNDS.MAX.toLocaleString('vi-VN')} đ.`
-          : null))
-      : null;
+  const approvedLimitError = isApprovedStatus(value.status)
+    ? (serverFieldErrors.approvedLimit ??
+      (value.approvedLimitText.trim().length > 0 &&
+      !isValidApprovedLimit(value.approvedLimitValue)
+        ? `Hạn mức duyệt tối đa ${APPROVED_LIMIT_BOUNDS.MAX.toLocaleString('vi-VN')} đ.`
+        : null))
+    : null;
 
   return (
     <section
@@ -598,14 +599,16 @@ export function ConsultationForm({
         <div
           role="radiogroup"
           aria-label="Trạng thái hồ sơ"
-          className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1"
+          className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1"
         >
           {CONSULTATION_STATUSES.map((statusOption) => {
             const active = value.status === statusOption;
             const activeClass =
               statusOption === 'APPROVED'
                 ? 'bg-emerald-600 text-white shadow-sm'
-                : 'bg-kredivo text-white shadow-sm';
+                : statusOption === 'APPROVED_UNUSED'
+                  ? 'bg-sky-600 text-white shadow-sm'
+                  : 'bg-kredivo text-white shadow-sm';
             return (
               <button
                 key={statusOption}
@@ -613,7 +616,7 @@ export function ConsultationForm({
                 role="radio"
                 aria-checked={active}
                 onClick={() => updateField('status', statusOption)}
-                className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-bold transition-colors ${
+                className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-bold transition-colors sm:text-sm ${
                   active
                     ? activeClass
                     : 'text-slate-600 hover:bg-white/60 hover:text-slate-900'
@@ -621,25 +624,49 @@ export function ConsultationForm({
               >
                 {statusOption === 'APPROVED' ? (
                   <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : statusOption === 'APPROVED_UNUSED' ? (
+                  <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
                 ) : (
                   <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 )}
-                <span>{CONSULTATION_STATUS_LABELS[statusOption]}</span>
+                <span className="truncate">{CONSULTATION_STATUS_LABELS[statusOption]}</span>
               </button>
             );
           })}
         </div>
+        {value.status === 'APPROVED_UNUSED' && (
+          <p className="mt-1.5 text-xs text-sky-700">
+            Dành cho khách <strong>đã duyệt hạn mức nhưng chưa dùng</strong> hoặc <strong>không đủ hạn mức</strong>.
+          </p>
+        )}
 
-        {/* Approved Credit Limit Input (shown only when APPROVED) */}
-        {value.status === 'APPROVED' && (
-          <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+        {/* Approved Credit Limit Input (shown for APPROVED & APPROVED_UNUSED) */}
+        {isApprovedStatus(value.status) && (
+          <div
+            className={`mt-3 rounded-xl border p-3.5 ${
+              value.status === 'APPROVED_UNUSED'
+                ? 'border-sky-200 bg-sky-50/70'
+                : 'border-emerald-200 bg-emerald-50/70'
+            }`}
+          >
             <label
               htmlFor="approvedLimit"
-              className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-emerald-900"
+              className={`mb-1.5 flex items-center gap-1.5 text-sm font-semibold ${
+                value.status === 'APPROVED_UNUSED'
+                  ? 'text-sky-900'
+                  : 'text-emerald-900'
+              }`}
             >
-              <Banknote className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+              <Banknote
+                className={`h-4 w-4 ${
+                  value.status === 'APPROVED_UNUSED'
+                    ? 'text-sky-600'
+                    : 'text-emerald-600'
+                }`}
+                aria-hidden="true"
+              />
               <span>Hạn mức được duyệt (VNĐ)</span>
-              <span className="font-normal text-emerald-700/70">(không bắt buộc)</span>
+              <span className="font-normal opacity-75">(không bắt buộc)</span>
             </label>
             <div className="relative">
               <input
@@ -655,7 +682,9 @@ export function ConsultationForm({
                 className={`min-h-[44px] w-full rounded-xl border bg-white pl-3.5 pr-12 text-base font-semibold tabular-nums text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
                   approvedLimitError
                     ? 'border-red-400 focus:border-red-500 focus:ring-red-200'
-                    : 'border-emerald-300 focus:border-emerald-500 focus:ring-emerald-200'
+                    : value.status === 'APPROVED_UNUSED'
+                      ? 'border-sky-300 focus:border-sky-500 focus:ring-sky-200'
+                      : 'border-emerald-300 focus:border-emerald-500 focus:ring-emerald-200'
                 }`}
               />
               <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">

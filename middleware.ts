@@ -1,14 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { SESSION_COOKIE_NAME, verifySessionToken } from '@/lib/session';
 
-const PUBLIC_PATHS = new Set([
-  '/login',
-  '/api/auth/login',
-  '/api/auth/logout',
-]);
+const AUTH_BYPASS_PATHS = new Set(['/api/auth/login', '/api/auth/logout']);
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (AUTH_BYPASS_PATHS.has(pathname)) {
+    return NextResponse.next();
+  }
 
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   const session = await verifySessionToken(token);
@@ -17,10 +17,6 @@ export async function middleware(request: NextRequest) {
     if (session) {
       return NextResponse.redirect(new URL('/', request.url));
     }
-    return NextResponse.next();
-  }
-
-  if (PUBLIC_PATHS.has(pathname)) {
     return NextResponse.next();
   }
 

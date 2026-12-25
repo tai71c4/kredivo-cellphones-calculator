@@ -12,6 +12,8 @@ import {
   recordFailedLoginAttempt,
 } from '@/lib/rateLimit';
 
+export const preferredRegion = 'sin1';
+
 export async function POST(request: Request) {
   let body: unknown;
   try {

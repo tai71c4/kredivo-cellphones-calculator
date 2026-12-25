@@ -20,6 +20,8 @@ import {
 const SCHEDULE_KEY = 'default';
 const MAX_STAFF_ROWS = 15;
 
+export const preferredRegion = 'sin1';
+
 function isShiftCode(value: unknown): value is ShiftCode {
   return (
     typeof value === 'string' &&

@@ -2,7 +2,7 @@ export type CustomerType = 'STUDENT' | 'REGULAR';
 
 export type InstallmentTerm = 3 | 6 | 9 | 12;
 
-export type ConsultationStatus = 'APPROVED' | 'REJECTED';
+export type ConsultationStatus = 'APPROVED' | 'APPROVED_UNUSED' | 'REJECTED';
 
 export interface InstallmentCalculationInput {
   price: number;
@@ -21,6 +21,7 @@ export interface InstallmentCalculationResult {
   insurancePerMonth: number;
   systemFeePerMonth: number;
   monthlyPayment: number;
+  totalPayable: number;
 }
 
 export interface ConsultationCreatePayload {
@@ -86,4 +87,5 @@ export interface ConsultationListResponse {
   limit: number;
   total: number;
   totalPages: number;
+  totalLoanAmount: number;
 }

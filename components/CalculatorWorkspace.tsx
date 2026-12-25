@@ -1,17 +1,18 @@
 'use client';
 
 import { useCallback, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Calculator, CalendarDays, LogOut, UserCheck } from 'lucide-react';
+import { Calculator, CalendarDays, Loader2, LogOut, UserCheck } from 'lucide-react';
 import {
   ConsultationForm,
   type ConsultationFormState,
 } from '@/components/ConsultationForm';
 import { ConsultationHistory } from '@/components/ConsultationHistory';
 import { InstallmentResults } from '@/components/InstallmentResults';
-import { ShiftScheduleManager } from '@/components/ShiftScheduleManager';
 import { isValidProductPrice } from '@/lib/calculations';
+import { isApprovedStatus } from '@/lib/pricingConfig';
 import {
   isValidApprovedLimit,
   isValidBirthYear,
@@ -20,6 +21,22 @@ import {
   normalizePhone,
 } from '@/lib/validations';
 import type { ConsultationDTO, InstallmentTerm } from '@/types/consultation';
+
+const ShiftScheduleManager = dynamic(
+  () =>
+    import('@/components/ShiftScheduleManager').then(
+      (mod) => mod.ShiftScheduleManager
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-12 text-sm text-slate-500 shadow-sm">
+        <Loader2 className="h-4 w-4 animate-spin text-kredivo" aria-hidden="true" />
+        <span>Đang mở bảng đăng ký lịch làm việc...</span>
+      </div>
+    ),
+  }
+);
 
 interface CalculatorWorkspaceProps {
   staffId: string;
@@ -46,7 +63,7 @@ const INITIAL_FORM: ConsultationFormState = {
   approvedLimitText: '',
   approvedLimitValue: null,
   hasInsurance: true,
-  consentGiven: false,
+  consentGiven: true,
 };
 
 export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
@@ -116,7 +133,7 @@ export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
       missing.push('Năm sinh hợp lệ (4 chữ số)');
     }
     if (
-      form.status === 'APPROVED' &&
+      isApprovedStatus(form.status) &&
       form.approvedLimitText.trim().length > 0 &&
       !isValidApprovedLimit(form.approvedLimitValue)
     ) {
@@ -165,7 +182,7 @@ export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
         payload.birthYear = form.birthYearValue;
       }
       if (
-        form.status === 'APPROVED' &&
+        isApprovedStatus(form.status) &&
         form.approvedLimitValue !== null &&
         isValidApprovedLimit(form.approvedLimitValue)
       ) {
@@ -266,6 +283,7 @@ export function CalculatorWorkspace({ staffId }: CalculatorWorkspaceProps) {
                 alt="Logo Kredivo × CellphoneS"
                 width={44}
                 height={44}
+                sizes="44px"
                 priority
                 className="h-full w-full rounded-full object-cover"
               />

@@ -19,6 +19,7 @@ export const CUSTOMER_TYPE_LABELS: Readonly<Record<CustomerType, string>> = {
 
 export const CONSULTATION_STATUSES: readonly ConsultationStatus[] = [
   'APPROVED',
+  'APPROVED_UNUSED',
   'REJECTED',
 ] as const;
 
@@ -26,8 +27,13 @@ export const CONSULTATION_STATUS_LABELS: Readonly<
   Record<ConsultationStatus, string>
 > = {
   APPROVED: 'Đã duyệt',
+  APPROVED_UNUSED: 'Duyệt · Chưa dùng',
   REJECTED: 'Từ chối',
 };
+
+export function isApprovedStatus(status: ConsultationStatus): boolean {
+  return status === 'APPROVED' || status === 'APPROVED_UNUSED';
+}
 
 export const APPROVED_LIMIT_BOUNDS = {
   MIN: 1,

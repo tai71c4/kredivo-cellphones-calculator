@@ -81,6 +81,8 @@ export function calculateInstallment(
 
   const monthlyPaymentExact =
     principalPerMonthExact + insurancePerMonthExact + systemFeePerMonth;
+  const totalPayableExact =
+    price + insuranceTotalExact + systemFeePerMonth * term;
 
   return {
     term,
@@ -92,6 +94,7 @@ export function calculateInstallment(
     insurancePerMonth: Math.round(insurancePerMonthExact),
     systemFeePerMonth,
     monthlyPayment: Math.round(monthlyPaymentExact),
+    totalPayable: Math.round(totalPayableExact),
   };
 }
 

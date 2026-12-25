@@ -80,6 +80,20 @@ export function InstallmentCard({
               {formatVND(result.systemFeePerMonth)}
             </dd>
           </div>
+
+          <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+            <dt className="text-slate-600 font-medium">Tổng số tiền vay</dt>
+            <dd className="font-bold tabular-nums text-slate-900">
+              {formatVND(result.price)}
+            </dd>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <dt className="text-slate-500">Tổng trả cả kỳ ({result.term}T)</dt>
+            <dd className="font-semibold tabular-nums text-slate-800">
+              {formatVND(result.totalPayable)}
+            </dd>
+          </div>
         </dl>
 
         <div className="mt-3 rounded-xl bg-kredivo-light/60 px-3.5 py-3">

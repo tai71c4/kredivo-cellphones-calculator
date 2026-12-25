@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { NextResponse } from 'next/server';
 import { getAuthenticatedStaff } from '@/lib/auth';
 import { connectDB } from '@/lib/mongodb';
-import { APPROVED_LIMIT_BOUNDS } from '@/lib/pricingConfig';
+import { APPROVED_LIMIT_BOUNDS, isApprovedStatus } from '@/lib/pricingConfig';
 import {
   isValidApprovedLimit,
   isValidConsultationStatus,
@@ -12,6 +12,8 @@ import {
   toConsultationDTO,
   type ConsultationRecordLike,
 } from '@/models/Consultation';
+
+export const preferredRegion = 'sin1';
 
 export async function PATCH(
   request: Request,
@@ -54,7 +56,10 @@ export async function PATCH(
   const rawStatus = payload.status;
   if (!isValidConsultationStatus(rawStatus)) {
     return NextResponse.json(
-      { error: 'Trạng thái không hợp lệ (chỉ nhận APPROVED hoặc REJECTED).' },
+      {
+        error:
+          'Trạng thái không hợp lệ (chỉ nhận APPROVED, APPROVED_UNUSED hoặc REJECTED).',
+      },
       { status: 400 }
     );
   }
@@ -62,7 +67,7 @@ export async function PATCH(
   const setUpdate: Record<string, unknown> = { status: rawStatus };
   const unsetUpdate: Record<string, ''> = {};
 
-  if (rawStatus === 'APPROVED') {
+  if (isApprovedStatus(rawStatus)) {
     const rawLimit = payload.approvedLimit;
     if (rawLimit !== undefined && rawLimit !== null && rawLimit !== '') {
       if (!isValidApprovedLimit(rawLimit)) {

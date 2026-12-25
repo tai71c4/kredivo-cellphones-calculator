@@ -38,7 +38,11 @@ export async function connectDB(): Promise<typeof mongoose> {
       .connect(uri, {
         bufferCommands: false,
         maxPoolSize: 5,
-        serverSelectionTimeoutMS: 10_000,
+        family: 4,
+        connectTimeoutMS: 5_000,
+        serverSelectionTimeoutMS: 5_000,
+        socketTimeoutMS: 20_000,
+        autoIndex: process.env.NODE_ENV !== 'production',
       })
       .then((mongooseInstance) => mongooseInstance);
   }

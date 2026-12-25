@@ -13,7 +13,7 @@ interface MockDoc {
   customerType: 'STUDENT' | 'REGULAR';
   hasInsurance: boolean;
   selectedTerm: 3 | 6 | 9 | 12;
-  status: 'APPROVED' | 'REJECTED';
+  status: 'APPROVED' | 'APPROVED_UNUSED' | 'REJECTED';
   approvedLimit?: number;
   monthlyPayment: number;
   principalPerMonth: number;
@@ -59,7 +59,10 @@ function matchesFilter(doc: MockDoc, filter: Record<string, unknown>): boolean {
     }
 
     const docVal = doc[key as keyof MockDoc];
-    if (value && typeof value === 'object' && '$ne' in value) {
+    if (value && typeof value === 'object' && '$nin' in value) {
+      const ninSpec = (value as { $nin: unknown[] }).$nin;
+      if (ninSpec.includes(docVal)) return false;
+    } else if (value && typeof value === 'object' && '$ne' in value) {
       const neSpec = (value as { $ne: unknown }).$ne;
       if (docVal === neSpec) return false;
     } else if (value && typeof value === 'object' && '$exists' in value) {
@@ -172,6 +175,21 @@ vi.mock('@/models/Consultation', async () => {
     countDocuments: vi.fn(async (filter: Record<string, unknown>) => {
       return mockStore.filter((item) => matchesFilter(item, filter)).length;
     }),
+
+    aggregate: vi.fn(
+      async (pipeline: Array<{ $match?: Record<string, unknown> }>) => {
+        const matchStage = pipeline.find((s) => s.$match)?.$match ?? {};
+        const matched = mockStore.filter((item) =>
+          matchesFilter(item, matchStage)
+        );
+        if (matched.length === 0) return [];
+        const totalLoanAmount = matched.reduce(
+          (sum, item) => sum + item.price,
+          0
+        );
+        return [{ _id: null, total: matched.length, totalLoanAmount }];
+      }
+    ),
   };
 
   return {
@@ -538,14 +556,52 @@ describe('API Routes: Auth & Consultations', () => {
       expect(patched.item.status).toBe('APPROVED');
       expect(patched.item.approvedLimit).toBe(20_000_000);
 
-      // Filter by APPROVED returns 1, filter by REJECTED returns 0
+      // Filter by APPROVED returns 1 with totalLoanAmount = 28,000,000, filter by REJECTED returns 0
       const approvedList = await consultationsGET(
         new Request('http://localhost/api/consultations?status=APPROVED', {
           headers: { cookie: staffCookie },
         })
       );
-      const approvedBody = (await approvedList.json()) as { total: number };
+      const approvedBody = (await approvedList.json()) as {
+        total: number;
+        totalLoanAmount: number;
+      };
       expect(approvedBody.total).toBe(1);
+      expect(approvedBody.totalLoanAmount).toBe(28_000_000);
+
+      // Update to APPROVED_UNUSED keeping approvedLimit = 10,000,000
+      const unusedPatch = await consultationPATCH(
+        new Request(`http://localhost/api/consultations/${created.item.id}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            cookie: staffCookie,
+          },
+          body: JSON.stringify({
+            status: 'APPROVED_UNUSED',
+            approvedLimit: 10_000_000,
+          }),
+        }),
+        { params: Promise.resolve({ id: created.item.id }) }
+      );
+      expect(unusedPatch.status).toBe(200);
+      const unusedBody = (await unusedPatch.json()) as {
+        item: { status: string; approvedLimit?: number };
+      };
+      expect(unusedBody.item.status).toBe('APPROVED_UNUSED');
+      expect(unusedBody.item.approvedLimit).toBe(10_000_000);
+
+      const unusedList = await consultationsGET(
+        new Request('http://localhost/api/consultations?status=APPROVED_UNUSED', {
+          headers: { cookie: staffCookie },
+        })
+      );
+      const unusedListBody = (await unusedList.json()) as {
+        total: number;
+        totalLoanAmount: number;
+      };
+      expect(unusedListBody.total).toBe(1);
+      expect(unusedListBody.totalLoanAmount).toBe(28_000_000);
 
       const rejectedList = await consultationsGET(
         new Request('http://localhost/api/consultations?status=REJECTED', {

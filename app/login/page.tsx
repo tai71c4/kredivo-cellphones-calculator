@@ -67,6 +67,7 @@ export default function LoginPage() {
               alt="Logo Kredivo × CellphoneS"
               width={96}
               height={96}
+              sizes="96px"
               priority
               className="h-full w-full rounded-full object-cover"
             />

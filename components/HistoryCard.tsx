@@ -6,6 +6,7 @@ import {
   Cake,
   Calendar,
   CheckCircle2,
+  Clock,
   Eye,
   EyeOff,
   Loader2,
@@ -13,6 +14,7 @@ import {
   Phone,
   Shield,
   Smartphone,
+  Wallet,
   XCircle,
 } from 'lucide-react';
 import {
@@ -25,6 +27,7 @@ import {
   CONSULTATION_STATUS_LABELS,
   CUSTOMER_TYPE_LABELS,
   INSURANCE_RATE_DISPLAY,
+  isApprovedStatus,
 } from '@/lib/pricingConfig';
 import {
   calculateAgeFromBirthYear,
@@ -40,6 +43,7 @@ interface HistoryCardProps {
 
 const STATUS_BADGE_CLASS: Record<ConsultationStatus, string> = {
   APPROVED: 'border border-emerald-200 bg-emerald-50 text-emerald-700',
+  APPROVED_UNUSED: 'border border-sky-200 bg-sky-50 text-sky-700',
   REJECTED: 'border border-red-200 bg-red-50 text-red-700',
 };
 
@@ -54,12 +58,17 @@ export function HistoryCard({
   const [updatingStatus, setUpdatingStatus] = useState<ConsultationStatus | null>(
     null
   );
-  const [editingApproveLimit, setEditingApproveLimit] = useState(false);
+  const [editingTargetStatus, setEditingTargetStatus] = useState<
+    'APPROVED' | 'APPROVED_UNUSED' | null
+  >(null);
   const [limitText, setLimitText] = useState('');
   const [limitValue, setLimitValue] = useState<number | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
 
-  function openApproveLimitEditor() {
+  const totalPayable =
+    item.price + item.insuranceTotal + item.systemFeePerMonth * item.selectedTerm;
+
+  function openApproveLimitEditor(targetStatus: 'APPROVED' | 'APPROVED_UNUSED') {
     setStatusError(null);
     if (typeof item.approvedLimit === 'number') {
       setLimitText(formatNumberWithDots(item.approvedLimit));
@@ -68,7 +77,7 @@ export function HistoryCard({
       setLimitText('');
       setLimitValue(null);
     }
-    setEditingApproveLimit(true);
+    setEditingTargetStatus(targetStatus);
   }
 
   function handleLimitInputChange(raw: string) {
@@ -87,7 +96,7 @@ export function HistoryCard({
   ) {
     if (updatingStatus !== null) return;
     if (
-      nextStatus === 'APPROVED' &&
+      isApprovedStatus(nextStatus) &&
       approvedLimit !== undefined &&
       approvedLimit !== null &&
       !isValidApprovedLimit(approvedLimit)
@@ -106,7 +115,7 @@ export function HistoryCard({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           status: nextStatus,
-          ...(nextStatus === 'APPROVED'
+          ...(isApprovedStatus(nextStatus)
             ? { approvedLimit: approvedLimit ?? null }
             : {}),
         }),
@@ -125,7 +134,7 @@ export function HistoryCard({
         setStatusError(data.error ?? 'Không thể cập nhật trạng thái.');
         return;
       }
-      setEditingApproveLimit(false);
+      setEditingTargetStatus(null);
       onStatusUpdated?.(data.item);
     } catch {
       setStatusError('Lỗi mạng khi cập nhật trạng thái.');
@@ -187,6 +196,8 @@ export function HistoryCard({
             >
               {item.status === 'APPROVED' ? (
                 <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+              ) : item.status === 'APPROVED_UNUSED' ? (
+                <Clock className="h-3 w-3" aria-hidden="true" />
               ) : (
                 <XCircle className="h-3 w-3" aria-hidden="true" />
               )}
@@ -194,9 +205,22 @@ export function HistoryCard({
             </span>
           </div>
 
-          {item.status === 'APPROVED' && typeof item.approvedLimit === 'number' && (
-            <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 tabular-nums">
-              <Banknote className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+          {isApprovedStatus(item.status) && typeof item.approvedLimit === 'number' && (
+            <p
+              className={`mt-1.5 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold tabular-nums ${
+                item.status === 'APPROVED_UNUSED'
+                  ? 'bg-sky-50 text-sky-800'
+                  : 'bg-emerald-50 text-emerald-800'
+              }`}
+            >
+              <Banknote
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  item.status === 'APPROVED_UNUSED'
+                    ? 'text-sky-600'
+                    : 'text-emerald-600'
+                }`}
+                aria-hidden="true"
+              />
               <span>Hạn mức duyệt: {formatVND(item.approvedLimit)}</span>
             </p>
           )}
@@ -282,6 +306,19 @@ export function HistoryCard({
           </span>
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs tabular-nums">
+          <span className="inline-flex items-center gap-1.5 text-slate-600">
+            <Wallet className="h-3.5 w-3.5 text-kredivo" aria-hidden="true" />
+            <span>
+              Tổng vay: <strong className="text-slate-900">{formatVND(item.price)}</strong>
+            </span>
+          </span>
+          <span className="text-slate-600">
+            Tổng trả ({item.selectedTerm}T):{' '}
+            <strong className="text-slate-900">{formatVND(totalPayable)}</strong>
+          </span>
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1">
             <Shield className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
@@ -308,7 +345,7 @@ export function HistoryCard({
               <button
                 type="button"
                 disabled={updatingStatus !== null}
-                onClick={openApproveLimitEditor}
+                onClick={() => openApproveLimitEditor('APPROVED')}
                 className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors disabled:opacity-60 ${
                   item.status === 'APPROVED'
                     ? 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700'
@@ -321,19 +358,33 @@ export function HistoryCard({
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
                 <span>
-                  {item.status === 'APPROVED'
-                    ? typeof item.approvedLimit === 'number'
-                      ? 'Đã duyệt · Sửa HM'
-                      : 'Đã duyệt · Nhập HM'
-                    : 'Đã duyệt'}
+                  {item.status === 'APPROVED' ? 'Đã duyệt · HM' : 'Đã duyệt'}
                 </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={updatingStatus !== null}
+                onClick={() => openApproveLimitEditor('APPROVED_UNUSED')}
+                className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors disabled:opacity-60 ${
+                  item.status === 'APPROVED_UNUSED'
+                    ? 'border-sky-600 bg-sky-600 text-white hover:bg-sky-700'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 hover:text-sky-700'
+                }`}
+              >
+                {updatingStatus === 'APPROVED_UNUSED' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>Duyệt · Chưa dùng</span>
               </button>
 
               <button
                 type="button"
                 disabled={updatingStatus !== null || item.status === 'REJECTED'}
                 onClick={() => {
-                  setEditingApproveLimit(false);
+                  setEditingTargetStatus(null);
                   void submitStatusUpdate('REJECTED');
                 }}
                 className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors disabled:opacity-60 ${
@@ -352,19 +403,29 @@ export function HistoryCard({
             </div>
           </div>
 
-          {editingApproveLimit && (
+          {editingTargetStatus && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                void submitStatusUpdate('APPROVED', limitValue);
+                void submitStatusUpdate(editingTargetStatus, limitValue);
               }}
-              className="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3"
+              className={`mt-2.5 rounded-xl border p-3 ${
+                editingTargetStatus === 'APPROVED_UNUSED'
+                  ? 'border-sky-200 bg-sky-50/80'
+                  : 'border-emerald-200 bg-emerald-50/80'
+              }`}
             >
               <label
                 htmlFor={`approve-limit-${item.id}`}
-                className="mb-1.5 block text-xs font-bold text-emerald-900"
+                className={`mb-1.5 block text-xs font-bold ${
+                  editingTargetStatus === 'APPROVED_UNUSED'
+                    ? 'text-sky-900'
+                    : 'text-emerald-900'
+                }`}
               >
-                Nhập hạn mức được duyệt (VNĐ):
+                {editingTargetStatus === 'APPROVED_UNUSED'
+                  ? 'Duyệt · Chưa dùng / thiếu hạn mức — nhập hạn mức được duyệt (VNĐ):'
+                  : 'Nhập hạn mức được duyệt (VNĐ):'}
               </label>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative flex-1">
@@ -377,7 +438,11 @@ export function HistoryCard({
                     value={limitText}
                     onChange={(e) => handleLimitInputChange(e.target.value)}
                     disabled={updatingStatus !== null}
-                    className="min-h-[40px] w-full rounded-lg border border-emerald-300 bg-white pl-3 pr-9 text-sm font-semibold tabular-nums text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+                    className={`min-h-[40px] w-full rounded-lg border bg-white pl-3 pr-9 text-sm font-semibold tabular-nums text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                      editingTargetStatus === 'APPROVED_UNUSED'
+                        ? 'border-sky-300 focus:border-sky-500 focus:ring-sky-200'
+                        : 'border-emerald-300 focus:border-emerald-500 focus:ring-emerald-200'
+                    }`}
                   />
                   <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
                     đ
@@ -387,18 +452,26 @@ export function HistoryCard({
                   <button
                     type="submit"
                     disabled={updatingStatus !== null}
-                    className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 sm:flex-none"
+                    className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-lg px-3.5 text-xs font-bold text-white disabled:opacity-60 sm:flex-none ${
+                      editingTargetStatus === 'APPROVED_UNUSED'
+                        ? 'bg-sky-600 hover:bg-sky-700'
+                        : 'bg-emerald-600 hover:bg-emerald-700'
+                    }`}
                   >
-                    {updatingStatus === 'APPROVED' && (
+                    {updatingStatus === editingTargetStatus && (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                     )}
-                    <span>Lưu đã duyệt</span>
+                    <span>
+                      {editingTargetStatus === 'APPROVED_UNUSED'
+                        ? 'Lưu chưa dùng'
+                        : 'Lưu đã duyệt'}
+                    </span>
                   </button>
                   <button
                     type="button"
                     disabled={updatingStatus !== null}
                     onClick={() => {
-                      setEditingApproveLimit(false);
+                      setEditingTargetStatus(null);
                       setStatusError(null);
                     }}
                     className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"

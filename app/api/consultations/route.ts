@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthenticatedStaff } from '@/lib/auth';
 import { calculateInstallment } from '@/lib/calculations';
 import { connectDB } from '@/lib/mongodb';
+import { isApprovedStatus } from '@/lib/pricingConfig';
 import {
   escapeRegex,
   isValidConsultationStatus,
@@ -13,6 +14,8 @@ import {
   toConsultationDTO,
   type ConsultationRecordLike,
 } from '@/models/Consultation';
+
+export const preferredRegion = 'sin1';
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 10;
@@ -94,7 +97,9 @@ export async function GET(request: Request) {
 
     if (statusFilter) {
       if (statusFilter === 'APPROVED') {
-        andConditions.push({ status: { $ne: 'REJECTED' } });
+        andConditions.push({
+          status: { $nin: ['REJECTED', 'APPROVED_UNUSED'] },
+        });
       } else {
         andConditions.push({ status: statusFilter });
       }
@@ -117,15 +122,27 @@ export async function GET(request: Request) {
     await connectDB();
 
     const skip = (page - 1) * limit;
-    const [docs, total] = await Promise.all([
+    const [docs, summaryAgg] = await Promise.all([
       Consultation.find(filter)
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean<ConsultationRecordLike[]>(),
-      Consultation.countDocuments(filter),
+      Consultation.aggregate<{ total: number; totalLoanAmount: number }>([
+        { $match: filter },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: 1 },
+            totalLoanAmount: { $sum: '$price' },
+          },
+        },
+      ]),
     ]);
 
+    const summary = summaryAgg[0] ?? { total: 0, totalLoanAmount: 0 };
+    const total = summary.total;
+    const totalLoanAmount = summary.totalLoanAmount;
     const items = docs.map((doc) => toConsultationDTO(doc));
     const totalPages = Math.max(1, Math.ceil(total / limit));
 
@@ -136,6 +153,7 @@ export async function GET(request: Request) {
         limit,
         total,
         totalPages,
+        totalLoanAmount,
       },
       { status: 200 }
     );
@@ -208,7 +226,8 @@ export async function POST(request: Request) {
       hasInsurance: validated.hasInsurance,
       selectedTerm: validated.selectedTerm,
       status: validated.status,
-      ...(validated.status === 'APPROVED' && validated.approvedLimit !== undefined
+      ...(isApprovedStatus(validated.status) &&
+      validated.approvedLimit !== undefined
         ? { approvedLimit: validated.approvedLimit }
         : {}),
       monthlyPayment: calculated.monthlyPayment,
