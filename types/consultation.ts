@@ -87,5 +87,4 @@ export interface ConsultationListResponse {
   limit: number;
   total: number;
   totalPages: number;
-  totalLoanAmount: number;
 }

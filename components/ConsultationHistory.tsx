@@ -8,11 +8,9 @@ import {
   Clock,
   RefreshCw,
   Search,
-  Wallet,
   X,
 } from 'lucide-react';
 import { HistoryCard } from '@/components/HistoryCard';
-import { formatVND } from '@/lib/formatCurrency';
 import {
   CONSULTATION_STATUSES,
   CONSULTATION_STATUS_LABELS,
@@ -42,7 +40,6 @@ export function ConsultationHistory({
 
   const [items, setItems] = useState<ConsultationDTO[]>([]);
   const [total, setTotal] = useState(0);
-  const [totalLoanAmount, setTotalLoanAmount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -108,9 +105,6 @@ export function ConsultationHistory({
 
       setItems(Array.isArray(data.items) ? data.items : []);
       setTotal(typeof data.total === 'number' ? data.total : 0);
-      setTotalLoanAmount(
-        typeof data.totalLoanAmount === 'number' ? data.totalLoanAmount : 0
-      );
       setTotalPages(typeof data.totalPages === 'number' ? data.totalPages : 1);
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
@@ -188,17 +182,6 @@ export function ConsultationHistory({
             <option value={20}>20 / trang</option>
           </select>
         </div>
-      </div>
-
-      {/* Total Loan Volume Summary Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-kredivo-border bg-kredivo-light/60 px-4 py-3">
-        <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 sm:text-sm">
-          <Wallet className="h-4 w-4 text-kredivo" aria-hidden="true" />
-          <span>Tổng số tiền vay ({total} hồ sơ):</span>
-        </span>
-        <span className="text-base font-extrabold tabular-nums text-kredivo-dark sm:text-lg">
-          {formatVND(totalLoanAmount)}
-        </span>
       </div>
 
       {/* Search & Date Filters */}

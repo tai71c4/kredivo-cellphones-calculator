@@ -122,27 +122,15 @@ export async function GET(request: Request) {
     await connectDB();
 
     const skip = (page - 1) * limit;
-    const [docs, summaryAgg] = await Promise.all([
+    const [docs, total] = await Promise.all([
       Consultation.find(filter)
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean<ConsultationRecordLike[]>(),
-      Consultation.aggregate<{ total: number; totalLoanAmount: number }>([
-        { $match: filter },
-        {
-          $group: {
-            _id: null,
-            total: { $sum: 1 },
-            totalLoanAmount: { $sum: '$price' },
-          },
-        },
-      ]),
+      Consultation.countDocuments(filter),
     ]);
 
-    const summary = summaryAgg[0] ?? { total: 0, totalLoanAmount: 0 };
-    const total = summary.total;
-    const totalLoanAmount = summary.totalLoanAmount;
     const items = docs.map((doc) => toConsultationDTO(doc));
     const totalPages = Math.max(1, Math.ceil(total / limit));
 
@@ -153,7 +141,6 @@ export async function GET(request: Request) {
         limit,
         total,
         totalPages,
-        totalLoanAmount,
       },
       { status: 200 }
     );

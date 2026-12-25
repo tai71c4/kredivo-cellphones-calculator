@@ -556,7 +556,7 @@ describe('API Routes: Auth & Consultations', () => {
       expect(patched.item.status).toBe('APPROVED');
       expect(patched.item.approvedLimit).toBe(20_000_000);
 
-      // Filter by APPROVED returns 1 with totalLoanAmount = 28,000,000, filter by REJECTED returns 0
+      // Filter by APPROVED returns 1, filter by REJECTED returns 0
       const approvedList = await consultationsGET(
         new Request('http://localhost/api/consultations?status=APPROVED', {
           headers: { cookie: staffCookie },
@@ -564,10 +564,8 @@ describe('API Routes: Auth & Consultations', () => {
       );
       const approvedBody = (await approvedList.json()) as {
         total: number;
-        totalLoanAmount: number;
       };
       expect(approvedBody.total).toBe(1);
-      expect(approvedBody.totalLoanAmount).toBe(28_000_000);
 
       // Update to APPROVED_UNUSED keeping approvedLimit = 10,000,000
       const unusedPatch = await consultationPATCH(
@@ -598,10 +596,8 @@ describe('API Routes: Auth & Consultations', () => {
       );
       const unusedListBody = (await unusedList.json()) as {
         total: number;
-        totalLoanAmount: number;
       };
       expect(unusedListBody.total).toBe(1);
-      expect(unusedListBody.totalLoanAmount).toBe(28_000_000);
 
       const rejectedList = await consultationsGET(
         new Request('http://localhost/api/consultations?status=REJECTED', {
